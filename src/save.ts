@@ -7,8 +7,17 @@ const BACKUP = 'ibbubble.save.bak';
 
 export interface ScoreEntry { name: string; score: number; reached: number; date: string }
 export type Board = 'campaign1' | 'campaign2' | 'endless1' | 'endless2';
+export type TouchMode = 'joystick' | 'buttons' | 'zones' | 'tilt';
 export interface Settings {
   music: number; sfx: number; vibration: boolean; quality: 'high' | 'medium' | 'low'; touch: 'auto' | 'on' | 'off';
+  /** single player touch scheme */
+  touchMode: TouchMode;
+  /** two players on one phone */
+  touchMode2: 'buttons' | 'joystick';
+  touchSize: number; touchOpacity: number; swapSides: boolean; fireVibrate: boolean; autoFire: boolean;
+  tiltSens: number; tiltZero: number;
+  /** modes whose first-time tip was already shown */
+  tipsSeen: string[];
 }
 export interface SaveData {
   schema: number;
@@ -23,7 +32,11 @@ export interface SaveData {
   seenVersion: string;
 }
 
-export const defaultSettings = (): Settings => ({ music: 0.6, sfx: 0.8, vibration: true, quality: 'high', touch: 'auto' });
+export const defaultSettings = (): Settings => ({
+  music: 0.6, sfx: 0.8, vibration: true, quality: 'high', touch: 'auto',
+  touchMode: 'joystick', touchMode2: 'buttons', touchSize: 1, touchOpacity: 0.8, swapSides: false, fireVibrate: true, autoFire: false,
+  tiltSens: 1, tiltZero: 0, tipsSeen: [],
+});
 export const freshSave = (): SaveData => ({
   schema: SCHEMA, unlocked: 1, stars: {}, best: {},
   scores: { campaign1: [], campaign2: [], endless1: [], endless2: [] },
@@ -66,6 +79,15 @@ export function migrate(raw: any): SaveData {
     schema: SCHEMA,
   };
   out.unlocked = Math.max(1, Math.min(30, Number(out.unlocked) || 1));
+  const st = out.settings;
+  if (!['joystick', 'buttons', 'zones', 'tilt'].includes(st.touchMode)) st.touchMode = 'joystick';
+  if (!['buttons', 'joystick'].includes(st.touchMode2)) st.touchMode2 = 'buttons';
+  const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
+  st.touchSize = clamp(st.touchSize, 0.75, 1.35, 1);
+  st.touchOpacity = clamp(st.touchOpacity, 0.25, 1, 0.8);
+  st.tiltSens = clamp(st.tiltSens, 0.4, 2.5, 1);
+  st.tiltZero = clamp(st.tiltZero, -60, 60, 0);
+  if (!Array.isArray(st.tipsSeen)) st.tipsSeen = [];
   return out;
 }
 

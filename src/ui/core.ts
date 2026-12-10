@@ -1,6 +1,7 @@
 // DOM helpers, screen stack and spatial navigation (D-pad / arrows / gamepad / TV remote).
 import { sfx } from '../audio/audio';
 import { input, type NavDir } from '../input/input';
+import { onLayout } from './stageLayout';
 
 export const $ui = () => document.getElementById('ui')!;
 
@@ -41,6 +42,7 @@ export function initUI() {
   veil = h('div', { class: 'veil passive' });
   document.getElementById('stage')!.append(veil);
   input.onNav((d) => handleNav(d));
+  onLayout(() => fitAll());
   input.onDeviceChange = () => {
     document.body.classList.toggle('hide-focus', input.lastDevice === 'mouse' || input.lastDevice === 'touch');
     deviceListeners.forEach((f) => f());
@@ -57,19 +59,34 @@ export const onDevice = (f: () => void) => deviceListeners.push(f);
 const top = () => layers[layers.length - 1];
 
 /** Replace every non-kept layer with a new full screen. */
+/** Shrink centered cards (class "fit") so they always stay inside the safe area. */
+export function fitAll(root: ParentNode = $ui()) {
+  const ui = $ui();
+  const aw = ui.clientWidth - 24, ah = ui.clientHeight - 20;
+  root.querySelectorAll<HTMLElement>('.fit').forEach((el) => {
+    const w = el.offsetWidth, hh = el.offsetHeight;
+    if (!w || !hh) return;
+    const k = Math.min(1, aw / w, ah / hh);
+    el.style.transform = `translate(-50%,-50%) scale(${k.toFixed(4)})`;
+  });
+}
+const fitSoon = (el: HTMLElement) => { fitAll(el); requestAnimationFrame(() => fitAll(el)); void document.fonts?.ready.then(() => fitAll(el)); };
+
 export function show(el: HTMLElement, opts: { onBack?: () => void; onPause?: () => void; focus?: HTMLElement | null } = {}) {
   for (const l of layers.splice(0)) closeEl(l.el);
   el.classList.add('screen');
   $ui().append(el);
+  fitSoon(el);
   const l: Layer = { el, modal: false, ...opts };
   layers.push(l);
   autoFocus(l, opts.focus);
   return l;
 }
 
-export function modal(el: HTMLElement, opts: { onBack?: () => void; focus?: HTMLElement | null } = {}) {
-  const wrap = h('div', { class: 'screen' }, h('div', { class: 'modal-back' }), el);
+export function modal(el: HTMLElement, opts: { onBack?: () => void; focus?: HTMLElement | null; results?: boolean } = {}) {
+  const wrap = h('div', { class: 'screen' }, h('div', { class: `modal-back ${opts.results ? 'results' : ''}` }), el);
   $ui().append(wrap);
+  fitSoon(wrap);
   const l: Layer = { el: wrap, modal: true, ...opts };
   layers.push(l);
   autoFocus(l, opts.focus);

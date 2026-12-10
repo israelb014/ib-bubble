@@ -6,6 +6,8 @@ export type NavDir = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'pause';
 
 interface VPad { id: string; buttons: boolean[]; axes: number[]; native: boolean; lastSeen: number; hat?: number[]; trig?: number[] }
 
+import type { TouchControls } from './touch';
+
 const P1_KEYS = { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], fire: ['Space', 'Enter', 'NumpadEnter', 'ControlRight'] };
 const P2_KEYS = { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], fire: ['ShiftLeft'] };
 
@@ -30,9 +32,11 @@ class InputManager {
   keys = new Set<string>();
   /** fire presses since the last read (so a quick tap inside one frame still counts) */
   private tapped = new Set<string>();
-  private touchTap = false;
   private prevFire = [false, false];
-  touch = { left: false, right: false, up: false, down: false, fire: false };
+  /** on-screen touch controls (set up by the HUD) */
+  touchCtl: TouchControls | null = null;
+  /** fire automatically whenever the player has no rope out (touch option) */
+  autoFire = false;
   private nativePads = new Map<string, VPad>();
   private padOrder: string[] = [];
   private navListeners: ((d: NavDir) => void)[] = [];
@@ -147,8 +151,7 @@ class InputManager {
     return out;
   }
 
-  tapTouchFire() { this.touchTap = true; }
-  clearTaps() { this.tapped.clear(); this.touchTap = false; }
+  clearTaps() { this.tapped.clear(); this.touchCtl?.state.forEach((p) => { p.tap = false; }); }
 
   hasPad() { return this.pads().length > 0; }
 
@@ -202,13 +205,13 @@ class InputManager {
       const d = this.padDir(p);
       r.left ||= d.left; r.right ||= d.right; r.up ||= d.up; r.down ||= d.down; r.fire ||= d.fire;
     }
-    if (i === 0) {
-      r.left ||= this.touch.left; r.right ||= this.touch.right; r.up ||= this.touch.up; r.down ||= this.touch.down; r.fire ||= this.touch.fire;
-    }
+    const tc = this.touchCtl?.active ? this.touchCtl.state[players === 1 ? 0 : i] : null;
+    if (tc) { r.left ||= tc.left; r.right ||= tc.right; r.up ||= tc.up; r.down ||= tc.down; r.fire ||= tc.fire; }
     let tap = false;
     for (const s of sets) for (const c of s.fire) if (this.tapped.has(c)) { tap = true; this.tapped.delete(c); }
     if (players === 1) for (const c of ['ShiftLeft', 'ShiftRight']) if (this.tapped.has(c)) { tap = true; this.tapped.delete(c); }
-    if (i === 0 && this.touchTap) { tap = true; this.touchTap = false; }
+    if (tc?.tap) { tap = true; tc.tap = false; }
+    if (tc && this.autoFire) { tap = true; r.fire = true; } // the world ignores it while a rope is still out
     const firePressed = (r.fire && !this.prevFire[i]) || tap;
     this.prevFire[i] = r.fire;
     return { ...r, firePressed };

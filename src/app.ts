@@ -7,4 +7,6 @@ export const app = {
   save: null as unknown as SaveStore,
   game: null as unknown as Phaser.Game,
   stage: null as unknown as StageScene,
+  /** texture / canvas resolution (canvas px per world unit) */
+  res: 1,
 };

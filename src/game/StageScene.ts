@@ -10,10 +10,12 @@ import { Endless } from '../sim/endless';
 import { LEVEL_COUNT, levelById, worldOf } from '../sim/levels';
 import type { LevelSpec, PlayerInput, SimEvent } from '../sim/types';
 import { World } from '../sim/world';
+import { closeLevel, isNewRecord, shownHigh } from '../sim/score';
 import { Bot } from '../sim/bot';
 import { blockTexture, ladderTexture, platformTexture } from './draw';
 import { hooks, type HudState, type RunConfig } from './hooks';
-import { MASCOT_SCALE, loadWorld } from './textures';
+import { MASCOT_SCALE, buildFrame, loadWorld } from './textures';
+import { computeLayout, type Layout } from '../layout';
 
 type State = 'menu' | 'loading' | 'ready' | 'play' | 'dying' | 'clear' | 'over' | 'paused';
 
@@ -28,13 +30,22 @@ interface Run {
   startScores: number[];
   lifeLost: boolean;
   popped: number;
-  base: number;
 }
 
 export class StageScene extends Phaser.Scene {
   res = 1;
   bgWorld = -1;
   private layers: Record<string, Phaser.GameObjects.Image | undefined> = {};
+  private clouds: { img: Phaser.GameObjects.Image; vx: number; base: number }[] = [];
+  private frameImg?: Phaser.GameObjects.Image;
+  private frameKey = '';
+  private frameSig = '';
+  private frameTimer?: number;
+  /** current stage layout (virtual units) */
+  L: Layout = computeLayout(1280, 720, { l: 0, r: 0, t: 0, b: 0 }, { touch: false, size: 1 });
+  /** gameplay actors fade out behind result screens */
+  private actorsAlpha = 1;
+  private actorsTarget = 1;
   private ambient?: Phaser.GameObjects.Particles.ParticleEmitter;
   private menuBubbles: Phaser.GameObjects.Image[] = [];
   state: State = 'menu';
@@ -83,6 +94,7 @@ export class StageScene extends Phaser.Scene {
     cam.centerOn(640, 360);
     cam.setBackgroundColor('#0b1030');
     this.flash = this.add.rectangle(640, 360, 1280, 720, 0xffffff, 0).setDepth(90);
+    this.applyLayout(this.L);
     this.freezeTint = this.add.rectangle(FIELD_X + FIELD_W / 2, FIELD_Y + FIELD_H / 2, FIELD_W, FIELD_H, 0x9fe8ff, 0).setDepth(35);
     this.sparkEmitter = this.add.particles(0, 0, 'spark', {
       emitting: false, lifespan: { min: 300, max: 600 }, speed: { min: 120, max: 380 }, scale: { start: 0.7, end: 0 },
@@ -119,11 +131,13 @@ export class StageScene extends Phaser.Scene {
       L[k] = this.add.image(640, 360, key).setDisplaySize(BG_W, 720).setDepth(depth[k]).setAlpha(0);
       if (k === 'glow') L[k]!.setBlendMode(Phaser.BlendModes.ADD);
     }
-    L.frame = this.add.image(640, 360, `frame_${w}`).setDisplaySize(1280, 720).setDepth(40).setAlpha(0);
-    L.frame.setVisible(this.state !== 'menu');
     for (const img of Object.values(L)) this.tweens.add({ targets: img, alpha: 1, duration: 350 });
     for (const img of old) if (img) this.tweens.add({ targets: img, alpha: 0, duration: 350, onComplete: () => img.destroy() });
     this.layers = L;
+    this.coverBackdrop();
+    this.makeClouds(w);
+    await this.rebuildFrame(true);
+    if (token !== this.loadToken) return;
     this.setupAmbient(w);
     this.emitters.forEach((e) => e.destroy());
     this.emitters = THEMES[w].balls.map((_, ci) => this.add.particles(0, 0, `pglow_${w}_${ci}`, {
@@ -133,6 +147,73 @@ export class StageScene extends Phaser.Scene {
     // re-skin balls/platforms if a run is on (endless world change)
     if (this.sim) { this.rebuildStatic(); for (const [, s] of this.ballSprites) s.destroy(); this.ballSprites.clear(); }
   }
+
+  // ---------------- layout ----------------
+  /** Fit the camera, frame and backdrop to a new stage layout. */
+  applyLayout(L: Layout) {
+    this.L = L;
+    const cam = this.cameras.main;
+    cam.setSize(this.scale.width, this.scale.height);
+    cam.setZoom(this.res);
+    cam.centerOn(L.W / 2 - L.ox, L.H / 2 - L.oy);
+    this.flash?.setPosition(L.W / 2 - L.ox, L.H / 2 - L.oy).setSize(L.W + 40, L.H + 40);
+    this.flash?.setOrigin(0.5);
+    this.coverBackdrop();
+    window.clearTimeout(this.frameTimer);
+    this.frameTimer = window.setTimeout(() => void this.rebuildFrame(false), 120);
+  }
+
+  /** Stage bounds in world coordinates. */
+  bounds() { const L = this.L; return { x: -L.ox, y: -L.oy, w: L.W, h: L.H }; }
+
+  /** In menus (no frame) the parallax layers are scaled up to cover the whole stage. */
+  private coverBackdrop() {
+    const b = this.bounds();
+    const k = this.state === 'menu' ? Math.max(1, (b.w + 100) / BG_W, (b.h + 10) / 720) : 1;
+    for (const key of ['sky', 'far', 'mid', 'glow'] as const) {
+      const img = this.layers[key];
+      if (img) { img.setDisplaySize(BG_W * k, 720 * k); img.y = k > 1 ? b.y + b.h / 2 : 360; }
+    }
+  }
+
+  private async rebuildFrame(force: boolean) {
+    const L = this.L, w = this.bgWorld;
+    if (w < 0) return;
+    const sig = `${w}:${Math.ceil(L.W)}x${Math.ceil(L.H)}@${L.ox.toFixed(1)},${L.oy.toFixed(1)}`;
+    if (!force && sig === this.frameSig) return;
+    if (sig === this.frameSig && this.frameImg) return;
+    this.frameSig = sig;
+    const key = await buildFrame(this.textures, w, L.W, L.H, L.ox, L.oy, this.res);
+    if (sig !== this.frameSig) { this.textures.remove(key); return; }
+    const oldKey = this.frameKey;
+    if (!this.frameImg) this.frameImg = this.add.image(0, 0, key).setOrigin(0, 0).setDepth(40);
+    else this.frameImg.setTexture(key);
+    this.frameImg.setPosition(-L.ox, -L.oy).setDisplaySize(Math.ceil(L.W), Math.ceil(L.H));
+    this.frameImg.setVisible(this.state !== 'menu');
+    this.frameKey = key;
+    if (oldKey && this.textures.exists(oldKey)) this.textures.remove(oldKey);
+  }
+
+  private showFrame(on: boolean) { this.frameImg?.setVisible(on); }
+
+  private makeClouds(w: number) {
+    this.clouds.forEach((c) => c.img.destroy());
+    this.clouds = [];
+    const band: [number, number][] = [[110, 330], [70, 300], [40, 230], [60, 260], [50, 280]];
+    const n = this.quality === 'low' ? 3 : 6;
+    const b = this.bounds();
+    for (let i = 0; i < n; i++) {
+      const [y0, y1] = band[w];
+      const sc = Phaser.Math.FloatBetween(0.7, 1.35);
+      const img = this.add.image(Phaser.Math.FloatBetween(b.x - 100, b.x + b.w + 100), Phaser.Math.Linear(y0, y1, i / Math.max(1, n - 1)) + Phaser.Math.FloatBetween(-20, 20), `cloud_${w}_${i % 3}`)
+        .setDisplaySize(360 * sc, 160 * sc).setDepth(0.5 + (sc > 1 ? 0.2 : 0)).setAlpha(0);
+      this.tweens.add({ targets: img, alpha: 1, duration: 500 });
+      this.clouds.push({ img, vx: (w === 4 ? -1 : 1) * Phaser.Math.FloatBetween(5, 13) * sc, base: img.x });
+    }
+  }
+
+  /** Fade the gameplay actors out (behind result screens) or back in. */
+  fadeActors(show: boolean) { this.actorsTarget = show ? 1 : 0; }
 
   private setupAmbient(w: number) {
     this.ambient?.destroy();
@@ -157,7 +238,8 @@ export class StageScene extends Phaser.Scene {
     this.state = 'menu';
     input.gameplay = false;
     await this.setWorld(world);
-    if (this.layers.frame) this.layers.frame.setVisible(false);
+    this.showFrame(false);
+    this.coverBackdrop();
     if (this.menuBubbles.length === 0) {
       const t = THEMES[0];
       for (let i = 0; i < 9; i++) {
@@ -176,7 +258,7 @@ export class StageScene extends Phaser.Scene {
   async startRun(cfg: RunConfig) {
     const lives = Array(cfg.players).fill(START_LIVES);
     const scores = Array(cfg.players).fill(0);
-    this.run = { cfg, level: cfg.level, lives, scores, startLives: [...lives], startScores: [...scores], lifeLost: false, popped: 0, base: 0 };
+    this.run = { cfg, level: cfg.level, lives, scores, startLives: [...lives], startScores: [...scores], lifeLost: false, popped: 0 };
     this.menuBubbles.forEach((b) => b.setVisible(false));
     if (cfg.mode === 'campaign') await this.loadLevel(cfg.level);
     else await this.loadEndless();
@@ -186,12 +268,12 @@ export class StageScene extends Phaser.Scene {
     const run = this.run!;
     run.level = id;
     run.startLives = [...run.lives]; run.startScores = [...run.scores];
-    run.lifeLost = false; run.popped = 0; run.base = 0;
+    run.lifeLost = false; run.popped = 0;
     this.state = 'loading';
     input.gameplay = true;
     const w = worldOf(id);
     await this.setWorld(w);
-    this.layers.frame?.setVisible(true);
+    this.showFrame(true); this.coverBackdrop(); this.fadeActors(true);
     playMusic(w);
     input.clearTaps();
     this.buildSim();
@@ -202,7 +284,7 @@ export class StageScene extends Phaser.Scene {
     this.state = 'loading';
     input.gameplay = true;
     await this.setWorld(0);
-    this.layers.frame?.setVisible(true);
+    this.showFrame(true); this.coverBackdrop(); this.fadeActors(true);
     playMusic(0);
     input.clearTaps();
     this.buildSim();
@@ -414,7 +496,6 @@ export class StageScene extends Phaser.Scene {
           sfx(`pop${e.size}` as Sfx, 1 + Math.min(4, e.combo - 1) * 0.06);
           this.popText(x, y - BALL_R[e.size] - 6, `+${e.points}`, e.combo > 1 ? '#ffd84a' : '#ffffff', e.size === 0 ? 1.15 : 1);
           run.popped++;
-          run.base += e.points;
           if (e.last && sim.timed) { this.slowmo = 0.75; this.flashScreen(0.55); }
           if (e.size === 0) hooks.vibrate(25);
           break;
@@ -513,19 +594,18 @@ export class StageScene extends Phaser.Scene {
     const run = this.run!;
     const frac = sim.timeLeft / Math.max(1, levelById(run.level).time);
     const stars = frac >= 0.6 && !run.lifeLost ? 3 : frac >= 0.4 ? 2 : 1;
-    const timeBonus = Math.floor(sim.timeLeft) * TIME_BONUS_PER_SEC;
-    for (const p of sim.players) if (!p.out) p.score += timeBonus;
+    const { finalScores, tally } = closeLevel(run.startScores, sim.players.map((p) => p.score), sim.players.map((p) => !p.out), Math.floor(sim.timeLeft) * TIME_BONUS_PER_SEC);
+    sim.players.forEach((p, i) => { p.score = finalScores[i]; });
     run.lives = sim.players.map((p) => p.lives);
-    run.scores = sim.players.map((p) => p.score);
-    const total = run.scores.reduce((a, b) => a + b, 0);
-    const prevBest = app.save.data.best[String(run.level)] ?? 0;
-    const levelScore = run.base + timeBonus * sim.players.filter((p) => !p.out).length;
-    app.save.recordLevel(run.level, stars, levelScore);
+    run.scores = [...finalScores];
+    const board = `campaign${run.cfg.players}` as const;
+    const newBest = isNewRecord(app.save.data.scores[board], tally.newTotal);
+    app.save.recordLevel(run.level, stars, tally.levelPoints + tally.timeBonus);
     this.time.delayedCall(1300, () => {
       sfx('clear');
       hooks.levelComplete({
-        level: run.level, levelName: levelById(run.level).name, stars, timeBonus, popped: run.popped, base: run.base,
-        total, newBest: levelScore > prevBest, players: run.cfg.players, lastLevel: run.level >= LEVEL_COUNT, scores: run.scores,
+        level: run.level, levelName: levelById(run.level).name, stars, popped: run.popped, tally,
+        newBest, players: run.cfg.players, lastLevel: run.level >= LEVEL_COUNT, scores: [...finalScores],
       });
     });
   }
@@ -536,7 +616,7 @@ export class StageScene extends Phaser.Scene {
     sfx(won ? 'clear' : 'gameover');
     const score = this.runScore();
     const board = `${run.cfg.mode}${run.cfg.players}` as const;
-    const hi = Math.max(score, app.save.data.scores[board][0]?.score ?? 0);
+    const hi = shownHigh(app.save.data.scores[board], score);
     setMusicRate(1);
     this.time.delayedCall(900, () => hooks.gameOver({
       mode: run.cfg.mode, players: run.cfg.players, score, hi,
@@ -560,13 +640,22 @@ export class StageScene extends Phaser.Scene {
     if (L.mid) L.mid.x = 640 - off * 45;
     if (L.glow) L.glow.x = 640 - off * 45;
     if (L.sky) L.sky.x = 640 - off * 6;
+    const bb = this.bounds();
+    for (const c of this.clouds) {
+      c.base += c.vx * dt;
+      const span = bb.w + 600;
+      if (c.base > bb.x + bb.w + 300) c.base -= span;
+      if (c.base < bb.x - 300) c.base += span;
+      c.img.x = c.base - off * 10;
+    }
     if (L.glow && this.bgWorld === 0) L.glow.alpha = 0.75 + 0.25 * Math.sin(this.time.now / 90) * (Math.sin(this.time.now / 1300) > 0.7 ? 1 : 0.1);
     if (this.state === 'menu') {
       for (const b of this.menuBubbles) {
         const m = b as any;
         b.x += m.vx * dt; b.y += m.vy * dt;
-        if (b.x < 40 || b.x > 1240) m.vx *= -1;
-        if (b.y < 80 || b.y > 660) m.vy *= -1;
+        const bb = this.bounds();
+        if ((b.x < bb.x + 40 && m.vx < 0) || (b.x > bb.x + bb.w - 40 && m.vx > 0)) m.vx *= -1;
+        if ((b.y < bb.y + 80 && m.vy < 0) || (b.y > bb.y + bb.h - 60 && m.vy > 0)) m.vy *= -1;
       }
     }
   }
@@ -574,6 +663,11 @@ export class StageScene extends Phaser.Scene {
   private render(dt: number) {
     const sim = this.sim!;
     const w = this.bgWorld;
+    if (this.actorsAlpha !== this.actorsTarget) {
+      const d = Math.max(dt, 1 / 60) * 4;
+      this.actorsAlpha = this.actorsTarget > this.actorsAlpha ? Math.min(this.actorsTarget, this.actorsAlpha + d) : Math.max(this.actorsTarget, this.actorsAlpha - d);
+    }
+    const aa = this.actorsAlpha;
     // platforms
     for (const p of sim.plats) {
       const s = this.platSprites.get(p.id);
@@ -639,7 +733,7 @@ export class StageScene extends Phaser.Scene {
       if (!o) { o = this.add.image(0, 0, `cap_${c.kind}`).setDepth(16); this.capPool.push(o); }
       if (o.texture.key !== `cap_${c.kind}`) o.setTexture(`cap_${c.kind}`);
       const bob = c.landed ? Math.sin(this.time.now / 180) * 2 : 0;
-      o.setVisible(true).setPosition(FIELD_X + c.x, FIELD_Y + c.y + bob);
+      o.setVisible(aa > 0).setPosition(FIELD_X + c.x, FIELD_Y + c.y + bob);
       o.setAlpha(c.landed && c.life < 1.6 ? (Math.sin(this.time.now / 60) > 0 ? 1 : 0.25) : 1);
     });
     for (let i = sim.capsules.length; i < this.capPool.length; i++) this.capPool[i].setVisible(false);
@@ -670,11 +764,11 @@ export class StageScene extends Phaser.Scene {
       let yOff = 3;
       if (pose === 'hit') yOff -= Math.min(30, this.stateT * 60);
       s.setPosition(FIELD_X + p.x, FIELD_Y + p.y + yOff);
-      s.setAlpha(p.invuln > 0 && this.state === 'play' ? (Math.sin(this.time.now / 45) > 0 ? 1 : 0.35) : 1);
+      s.setAlpha((p.invuln > 0 && this.state === 'play' ? (Math.sin(this.time.now / 45) > 0 ? 1 : 0.35) : 1) * aa);
       s.setTint(this.state === 'dying' && this.dyingWho.includes(i) && Math.sin(this.time.now / 50) > 0 ? 0xff8080 : 0xffffff);
-      this.playerShadows[i].setVisible(!p.ladder).setPosition(FIELD_X + p.x, FIELD_Y + p.y - 1).setDisplaySize(52, 12);
+      this.playerShadows[i].setVisible(!p.ladder && aa > 0).setAlpha(0.5 * aa).setPosition(FIELD_X + p.x, FIELD_Y + p.y - 1).setDisplaySize(52, 12);
       const sh = this.shieldSprites[i];
-      sh.setVisible(p.shield).setPosition(FIELD_X + p.x, FIELD_Y + p.y - PLAYER_H / 2 - 6).setAlpha(0.75 + 0.25 * Math.sin(this.time.now / 150));
+      sh.setVisible(p.shield && aa > 0).setPosition(FIELD_X + p.x, FIELD_Y + p.y - PLAYER_H / 2 - 6).setAlpha(0.75 + 0.25 * Math.sin(this.time.now / 150));
     });
 
     this.freezeTint?.setAlpha(sim.freeze > 0 ? 0.12 : 0);
@@ -706,7 +800,6 @@ export class StageScene extends Phaser.Scene {
     const sim = this.sim!;
     const run = this.run!;
     const board = `${run.cfg.mode}${run.cfg.players}` as const;
-    const top = app.save.data.scores[board][0]?.score ?? 0;
     const hud: HudState = {
       mode: run.cfg.mode,
       players: sim.players.map((p) => ({
@@ -718,7 +811,7 @@ export class StageScene extends Phaser.Scene {
       world: this.bgWorld,
       wave: this.endless?.wave ?? 0, multiplier: this.endless?.multiplier() ?? 1,
       freeze: sim.freeze / 4, slow: sim.slow / 8,
-      hi: Math.max(top, this.runScore()),
+      hi: shownHigh(app.save.data.scores[board], this.runScore()),
     };
     hooks.hud(hud);
   }

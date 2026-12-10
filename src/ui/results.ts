@@ -6,14 +6,16 @@ import { app } from '../app';
 import type { Board } from '../save';
 import type { GameOverResult, LevelResult } from '../game/hooks';
 import { button, dataUrl, fmt, h, modal, setFocus, svgEl } from './core';
+import { isNewRecord } from '../sim/score';
 import { flow } from './flow';
 
+// cards built with center() get class "fit": they shrink to stay inside the safe area
 const center = (w: number, extra: Record<string, string> = {}) =>
   ({ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: `${w}px`, ...extra });
 
 export function pauseMenu() {
   const resume = button('המשך', { color: 'green', icon: icon('play', 30, '#fff'), onPress: () => { m.close(); flow.resume(); } });
-  const card = h('div', { class: 'card gold-rim', style: center(520, { padding: '30px 40px', display: 'flex', flexDirection: 'column', gap: '16px' }) },
+  const card = h('div', { class: 'card gold-rim fit', style: center(520, { padding: '30px 40px', display: 'flex', flexDirection: 'column', gap: '16px' }) },
     h('div', { class: 'title', style: { fontSize: '56px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px' } }, svgEl(icon('pause', 44, '#ffd84a')), 'משחק מושהה'),
     h('div', { class: 'divider', style: { background: 'rgba(255,255,255,0.2)' } }),
     resume,
@@ -27,59 +29,45 @@ export function pauseMenu() {
   return m;
 }
 
-function countUp(el: HTMLElement, to: number, ms = 900, delay = 0) {
-  el.textContent = '0';
-  const t0 = performance.now() + delay;
-  const tick = (t: number) => {
-    const k = Math.max(0, Math.min(1, (t - t0) / ms));
-    const e = 1 - Math.pow(1 - k, 3);
-    el.textContent = fmt(to * e);
-    if (k < 1) requestAnimationFrame(tick);
-    else el.textContent = fmt(to);
-  };
-  requestAnimationFrame(tick);
-}
-
 export function levelComplete(r: LevelResult) {
   const stars = h('div', { class: 'stars3' });
   const sEls = [0, 1, 2].map((i) => {
-    const s = h('div', { class: `s ${i === 1 ? 'mid' : ''}`, html: icon('star', i === 1 ? 150 : 120, '#ffd23a') });
+    const s = h('div', { class: `s ${i === 1 ? 'mid' : ''}`, html: icon('star', i === 1 ? 118 : 96, '#ffd23a') });
     stars.append(s);
     return s;
   });
   // reveal order: right, middle, left (RTL)
   [2, 1, 0].slice(0, r.stars).forEach((idx, k) => setTimeout(() => { sEls[idx].classList.add('on'); sfx('star', 1 + k * 0.25); }, 450 + k * 380));
 
-  const vals = [h('span', { class: 'v' }), h('span', { class: 'v' }), h('span', { class: 'v' })];
-  const total = h('span', { class: 'v', style: { fontSize: '50px' } });
-  const rows = h('div', { class: 'card light rows', style: { padding: '20px 30px', margin: '0 10px' } },
-    h('div', { class: 'row' }, h('span', null, 'בונוס זמן:'), vals[0]),
-    h('div', { class: 'row' }, h('span', null, 'כדורים שפוצצו:'), vals[1]),
-    h('div', { class: 'row' }, h('span', null, 'ניקוד השלב:'), vals[2]),
+  // the breakdown always adds up: previous total + level points + time bonus = new total
+  const t = r.tally;
+  const row = (label: string, value: number, sign = '') => h('div', { class: 'row pop-in' }, h('span', null, label), h('span', { class: 'v num' }, sign + fmt(value)));
+  const rows = h('div', { class: 'card light rows', style: { padding: '14px 28px', margin: '0 10px' } },
+    row('ניקוד קודם:', t.prevTotal),
+    row('ניקוד השלב:', t.levelPoints, '+'),
+    row('בונוס זמן:', t.timeBonus, '+'),
     h('div', { class: 'divider' }),
-    h('div', { class: 'row' }, h('span', null, 'סה"כ ניקוד:'), h('span', { style: { display: 'flex', alignItems: 'center', gap: '12px' } },
-      r.newBest ? h('span', { class: 'pill pulse', style: { background: 'linear-gradient(180deg,#ffd95a,#f5a312)', color: '#5a3000', fontSize: '20px', border: '2px solid #fff' } }, 'שיא חדש!') : null, total)),
+    h('div', { class: 'row pop-in' }, h('span', null, 'סה"כ ניקוד:'), h('span', { style: { display: 'flex', alignItems: 'center', gap: '12px' } },
+      r.newBest ? h('span', { class: 'pill pulse', style: { background: 'linear-gradient(180deg,#ffd95a,#f5a312)', color: '#5a3000', fontSize: '20px', border: '2px solid #fff' } }, 'שיא חדש!') : null,
+      h('span', { class: 'v num', style: { fontSize: '44px' } }, fmt(t.newTotal)))),
   );
-  countUp(vals[0], r.timeBonus * r.scores.length, 700, 1400);
-  countUp(vals[1], r.popped, 700, 1600);
-  countUp(vals[2], r.base, 700, 1800);
-  countUp(total, r.total, 1100, 2000);
+  rows.querySelectorAll('.pop-in').forEach((el, i) => (el as HTMLElement).style.animationDelay = `${0.9 + i * 0.12}s`);
 
   const next = r.lastLevel
     ? button('סיום המסע!', { color: 'green', icon: icon('trophy', 30, '#fff'), onPress: () => { m.close(); flow.finishCampaign(); } })
     : button('השלב הבא', { color: 'green', icon: icon('play', 30, '#fff'), onPress: () => { m.close(); flow.nextLevel(); } });
   const again = button('שוב', { color: 'orange', icon: icon('restart', 28, '#fff'), onPress: () => { m.close(); flow.replayLevel(); } });
-  const card = h('div', { style: center(700, { display: 'flex', flexDirection: 'column', gap: '14px' }) },
-    h('div', { class: 'title', style: { fontSize: '76px' } }, 'השלב הושלם!'),
+  const card = h('div', { class: 'fit', style: center(680, { display: 'flex', flexDirection: 'column', gap: '10px' }) },
+    h('div', { class: 'title', style: { fontSize: '64px' } }, 'השלב הושלם!'),
     stars,
-    h('div', { class: 'card gold-rim', style: { padding: '18px 16px' } }, rows),
-    h('div', { style: { display: 'flex', gap: '24px', justifyContent: 'center' } }, again, next),
+    h('div', { class: 'card gold-rim', style: { padding: '12px 14px' } }, rows),
+    h('div', { style: { display: 'flex', gap: '24px', justifyContent: 'center', paddingTop: '6px' } }, again, next),
   );
-  next.style.minWidth = '260px'; again.style.minWidth = '200px';
-  const mk = (i: number, side: 'left' | 'right') => h('img', { class: 'mascot bob', src: dataUrl(mascotSVG(i, 'win')), style: { [side]: '40px', bottom: '20px', width: '230px' } });
-  card.style.top = '52%';
-  const wrapper = h('div', null, card, mk(0, 'left'), mk(1, 'right'));
-  const m = modal(wrapper, { focus: next, onBack: () => { m.close(); flow.quitRun(); } });
+  next.style.minWidth = '250px'; again.style.minWidth = '190px';
+  // only the players who actually played celebrate
+  const mk = (i: number, side: 'left' | 'right') => h('img', { class: 'mascot bob side-mascot', src: dataUrl(mascotSVG(i, 'win')), style: { [side]: '24px', bottom: '16px', width: '210px' } });
+  const wrapper = h('div', null, card, mk(0, r.players === 2 ? 'right' : 'left'), r.players === 2 ? mk(1, 'left') : null);
+  const m = modal(wrapper, { focus: next, onBack: () => { m.close(); flow.quitRun(); }, results: true });
 }
 
 export function gameOver(r: GameOverResult) {
@@ -87,7 +75,7 @@ export function gameOver(r: GameOverResult) {
   const board = `${r.mode}${r.players}` as Board;
   const qualifies = app.save.qualifies(board, r.score);
   const art = h('div', { style: { height: '170px', borderRadius: '18px', background: won ? 'radial-gradient(circle,#ffe58a,#f5a312)' : 'radial-gradient(circle,#7a2a3a,#3a0f1a)', display: 'flex', justifyContent: 'center', alignItems: 'flex-end', gap: '10px', overflow: 'hidden', border: '3px solid rgba(255,255,255,0.25)' } },
-    ...[0, 1].slice(0, Math.max(1, r.players === 2 ? 2 : 2)).map((i) => h('img', { src: dataUrl(mascotSVG(i, won ? 'win' : 'lose')), style: { width: '140px', marginBottom: '-10px' } })));
+    ...[0, 1].slice(0, r.players).map((i) => h('img', { src: dataUrl(mascotSVG(i, won ? 'win' : 'lose')), style: { width: '140px', marginBottom: '-10px' } })));
   const rows = h('div', { class: 'rows', style: { padding: '14px 20px', font: "800 28px 'Rubik'" } },
     h('div', { class: 'row' }, h('span', null, r.mode === 'campaign' ? 'שלב שהושג:' : 'גל שהושג:'), h('span', { class: 'v', style: { color: '#ffd84a' } }, String(r.reached))),
     h('div', { class: 'row' }, h('span', null, 'ניקוד סופי:'), h('span', { class: 'v', style: { color: '#ffd84a' } }, fmt(r.score))),
@@ -95,12 +83,12 @@ export function gameOver(r: GameOverResult) {
   );
   const retry = button('נסה שוב', { color: 'orange', icon: icon('restart', 28, '#fff'), onPress: () => { m.close(); flow.retry(); } });
   const home = button('תפריט', { color: 'blue', icon: icon('home', 28, '#fff'), onPress: () => { m.close(); flow.menu(); } });
-  const card = h('div', { class: 'card', style: center(640, { padding: '26px 30px', display: 'flex', flexDirection: 'column', gap: '16px', background: 'linear-gradient(180deg,#7a2440,#4a1028)', border: '6px solid #f5c542' }) },
+  const card = h('div', { class: 'card fit', style: center(640, { padding: '24px 30px', display: 'flex', flexDirection: 'column', gap: '14px', background: 'linear-gradient(180deg,#7a2440,#4a1028)', border: '6px solid #f5c542' }) },
     h('div', { class: 'title', style: { fontSize: '70px', color: won ? '#ffd84a' : '#ffb0a0' } }, won ? 'ניצחתם!' : 'המשחק נגמר!'),
     art, rows,
     h('div', { style: { display: 'flex', gap: '24px', justifyContent: 'center' } }, home, retry),
   );
-  const m = modal(card, { focus: retry, onBack: () => { m.close(); flow.menu(); } });
+  const m = modal(card, { focus: retry, onBack: () => { m.close(); flow.menu(); }, results: true });
   if (qualifies) setTimeout(() => nameEntry(board, r.score, r.reached), 700);
 }
 
@@ -146,8 +134,9 @@ export function nameEntry(board: Board, score: number, reached: number) {
   const ok = h('div', { class: 'key ok', 'data-nav': '' }, 'אישור');
   ok.addEventListener('click', done);
   kb.append(h('div', { class: 'krow' }, ok, space, bs));
-  const card = h('div', { class: 'card', style: center(720, { padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px', alignItems: 'center' }) },
-    h('div', { class: 'title', style: { fontSize: '50px' } }, 'שיא חדש! הכניסו שם'),
+  const record = isNewRecord(app.save.data.scores[board], score);
+  const card = h('div', { class: 'card fit', style: center(720, { padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px', alignItems: 'center' }) },
+    h('div', { class: 'title', style: { fontSize: '50px' } }, record ? 'שיא חדש! הכניסו שם' : 'נכנסתם לטבלת השיאים!'),
     h('div', { class: 'pill' }, 'ניקוד: ', h('span', { class: 'num' }, fmt(score))),
     field, kb);
   const onKey = (e: KeyboardEvent) => {

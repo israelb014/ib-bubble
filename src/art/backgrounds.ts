@@ -31,8 +31,7 @@ function city() {
   const t = THEMES[0]; const r = new Rng(11);
   const sky = svg(BG_W, BG_H,
     `<rect width="${BG_W}" height="${BG_H}" fill="url(#s)"/>${stars(r, 110, 420)}
-<circle cx="1080" cy="150" r="120" fill="url(#mg)"/><circle cx="1080" cy="150" r="46" fill="#fff6dc"/><circle cx="1066" cy="140" r="9" fill="#efe3c0"/><circle cx="1096" cy="166" r="6" fill="#efe3c0"/>
-<ellipse cx="300" cy="230" rx="260" ry="26" fill="#6a4a9a" fill-opacity="0.25"/><ellipse cx="900" cy="300" rx="320" ry="22" fill="#8a5aa8" fill-opacity="0.18"/>`,
+<circle cx="1080" cy="150" r="120" fill="url(#mg)"/><circle cx="1080" cy="150" r="46" fill="#fff6dc"/><circle cx="1066" cy="140" r="9" fill="#efe3c0"/><circle cx="1096" cy="166" r="6" fill="#efe3c0"/>`,
     lin('s', [[0, t.sky[0]], [0.55, t.sky[1]], [1, t.sky[2]]]) + radial('mg', [[0, '#fff3c0', 0.5], [1, '#fff3c0', 0]]));
   let far = '';
   for (let x = -20; x < BG_W; x += r.range(50, 110)) {
@@ -78,8 +77,7 @@ function desert() {
   const t = THEMES[1]; const r = new Rng(22);
   const sky = svg(BG_W, BG_H, `<rect width="${BG_W}" height="${BG_H}" fill="url(#s)"/>
 <circle cx="700" cy="470" r="260" fill="url(#sg)"/><circle cx="700" cy="470" r="110" fill="#ffd27a"/>
-${[0, 1, 2, 3].map((i) => `<rect x="560" y="${420 + i * 22}" width="280" height="${6 + i * 2}" fill="${t.sky[1]}" fill-opacity="0.45"/>`).join('')}
-${[0, 1, 2, 3, 4].map(() => `<ellipse cx="${r.range(0, BG_W).toFixed(0)}" cy="${r.range(90, 300).toFixed(0)}" rx="${r.range(90, 200).toFixed(0)}" ry="${r.range(10, 22).toFixed(0)}" fill="#ffb0a0" fill-opacity="0.35"/>`).join('')}`,
+${[0, 1, 2, 3].map((i) => `<rect x="560" y="${420 + i * 22}" width="280" height="${6 + i * 2}" fill="${t.sky[1]}" fill-opacity="0.45"/>`).join('')}`,
     lin('s', [[0, t.sky[0]], [0.55, t.sky[1]], [1, t.sky[2]]]) + radial('sg', [[0, '#ffe28a', 0.8], [0.45, '#ff9a4a', 0.35], [1, '#ff7a4a', 0]]));
   // far mesas
   let far = `<path d="M 0 ${FLOOR}`;
@@ -101,11 +99,22 @@ ${[0, 1, 2, 3, 4].map(() => `<ellipse cx="${r.range(0, BG_W).toFixed(0)}" cy="${
     d += ` L ${x0 + dir * 120} ${BG_H} Z`;
     return d;
   };
-  for (const [x0, dir] of [[0, 1], [BG_W, -1]] as const) {
+  // strata as solid bands clipped to each wall (no repeated hairlines: they shimmer when scaled)
+  let clip = '';
+  [[0, 1], [BG_W, -1]].forEach(([x0, dir], wi) => {
     const d = wall(x0, dir);
-    mid += `<path d="${d}" fill="#b0583a"/>`;
-    for (let i = 0; i < 9; i++) mid += `<path d="${d}" fill="none" stroke="#8a3f2a" stroke-width="3" stroke-opacity="0.4" transform="translate(${dir * -i * 6} ${i * 14})"/>`;
-  }
+    clip += `<clipPath id="cw${wi}"><path d="${d}"/></clipPath>`;
+    mid += `<path d="${d}" fill="#b0583a"/><g clip-path="url(#cw${wi})">`;
+    for (let y = 150, k = 0; y < BG_H; k++) {
+      const hh = r.range(26, 46);
+      const col = ['#c4683f', '#a24d31', '#b85e3a', '#93432b'][k % 4];
+      mid += `<path d="M ${dir > 0 ? -10 : BG_W + 10} ${y.toFixed(0)} L ${(x0 + dir * 260).toFixed(0)} ${(y + dir * 8).toFixed(0)} L ${(x0 + dir * 260).toFixed(0)} ${(y + hh + dir * 8).toFixed(0)} L ${dir > 0 ? -10 : BG_W + 10} ${(y + hh).toFixed(0)} Z" fill="${col}"/>`;
+      y += hh;
+    }
+    mid += `<rect x="${dir > 0 ? 0 : BG_W - 260}" y="0" width="260" height="${BG_H}" fill="url(#wsh${wi})"/></g>`;
+  });
+  const wallDefs = clip + `<linearGradient id="wsh0" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.35"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>` +
+    `<linearGradient id="wsh1" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.35"/></linearGradient>`;
   for (let i = 0; i < 5; i++) {
     const cx = r.range(250, 1150), cy = FLOOR - 6, h = r.range(50, 90);
     mid += `<g fill="#2f6a3a"><rect x="${cx - 9}" y="${cy - h}" width="18" height="${h}" rx="9"/>
@@ -113,7 +122,7 @@ ${[0, 1, 2, 3, 4].map(() => `<ellipse cx="${r.range(0, BG_W).toFixed(0)}" cy="${
 <path d="M ${cx + 9} ${cy - h * 0.65} h 14 a 8 8 0 0 0 8 -8 v -${h * 0.2} a 8 8 0 0 0 -16 0 v ${h * 0.1} h -6 z"/></g>
 <rect x="${cx - 4}" y="${cy - h + 6}" width="3" height="${h - 12}" fill="#5aa05a" fill-opacity="0.6"/>`;
   }
-  const midSvg = svg(BG_W, BG_H, mid);
+  const midSvg = svg(BG_W, BG_H, mid, wallDefs);
   return { sky, far: farSvg, mid: midSvg, glow: '' };
 }
 
@@ -184,8 +193,7 @@ function ice() {
 // ---------------- lava ----------------
 function lava() {
   const t = THEMES[4]; const r = new Rng(55);
-  const sky = svg(BG_W, BG_H, `<rect width="${BG_W}" height="${BG_H}" fill="url(#s)"/>
-${[0, 1, 2, 3, 4, 5].map(() => `<ellipse cx="${r.range(0, BG_W).toFixed(0)}" cy="${r.range(60, 260).toFixed(0)}" rx="${r.range(120, 260).toFixed(0)}" ry="${r.range(26, 50).toFixed(0)}" fill="#2a0a08" fill-opacity="0.6"/>`).join('')}`,
+  const sky = svg(BG_W, BG_H, `<rect width="${BG_W}" height="${BG_H}" fill="url(#s)"/>`,
     lin('s', [[0, t.sky[0]], [0.5, t.sky[1]], [1, t.sky[2]]]));
   const farSvg = svg(BG_W, BG_H, `<path d="M 200 ${FLOOR} L 560 220 L 640 240 L 700 210 L 760 230 L 840 220 L 1200 ${FLOOR} Z" fill="#2a0e0a"/>
 <path d="M 560 220 L 640 240 L 700 210 L 760 230 L 840 220 L 800 260 L 700 250 L 600 262 Z" fill="#ff6a1a" fill-opacity="0.85"/>
@@ -205,43 +213,6 @@ ${[0, 1, 2, 3, 4, 5].map(() => `<ellipse cx="${r.range(0, BG_W).toFixed(0)}" cy=
   return { sky, far: farSvg, mid: svg(BG_W, BG_H, mid), glow };
 }
 
-/** Stage frame: side pillars, top beam (HUD sits on it) and the floor ledge. 1280x720. */
-export function frameSVG(world: number): string {
-  const t = THEMES[world]; const f = t.frame; const r = new Rng(70 + world);
-  const W = 1280, H = 720;
-  let tex = '';
-  // material details
-  if (world === 0 || world === 1) {
-    // bricks / sandstone blocks
-    const bh = world === 0 ? 22 : 30;
-    for (let y = 0; y < H; y += bh) for (let x = (y / bh) % 2 ? -30 : 0; x < W; x += 60)
-      tex += `<rect x="${x + 1.5}" y="${y + 1.5}" width="57" height="${bh - 3}" rx="3" fill="${r.next() < 0.5 ? f.a : f.c}" fill-opacity="0.9"/>`;
-  } else if (world === 2) {
-    for (let y = 0; y < H; y += 26) tex += `<rect x="0" y="${y}" width="${W}" height="24" rx="10" fill="${r.next() < 0.5 ? f.a : f.c}"/><path d="M 0 ${y + 8} H ${W}" stroke="${f.b}" stroke-width="2" stroke-opacity="0.5"/>`;
-    for (let i = 0; i < 40; i++) tex += `<ellipse cx="${r.range(0, W).toFixed(0)}" cy="${r.range(0, H).toFixed(0)}" rx="${r.range(10, 30).toFixed(0)}" ry="6" fill="#5aa04a" fill-opacity="0.75"/>`;
-  } else if (world === 3) {
-    for (let y = 0; y < H; y += 46) for (let x = (y / 46) % 2 ? -50 : 0; x < W; x += 100)
-      tex += `<rect x="${x + 2}" y="${y + 2}" width="96" height="42" rx="6" fill="${r.next() < 0.5 ? f.a : f.c}"/><path d="M ${x + 10} ${y + 10} h 40" stroke="#d8f6ff" stroke-width="3" stroke-opacity="0.5"/>`;
-  } else {
-    for (let y = 0; y < H; y += 40) for (let x = (y / 40) % 2 ? -40 : 0; x < W; x += 80)
-      tex += `<path d="M ${x + 4} ${y + 4} L ${x + 76} ${y + 6} L ${x + 74} ${y + 36} L ${x + 6} ${y + 34} Z" fill="${r.next() < 0.5 ? f.a : f.c}"/>`;
-    for (let i = 0; i < 26; i++) { const x = r.range(0, W), y = r.range(0, H); tex += `<path d="M ${x} ${y} l 8 10 l -4 10 l 9 12" stroke="#ff7a2a" stroke-width="2.5" fill="none"/>`; }
-  }
-  const FX = 40, FY = 92, FW = 1200, FH = 560;
-  return svg(W, H, `
-<mask id="m"><rect width="${W}" height="${H}" fill="#fff"/><rect x="${FX}" y="${FY}" width="${FW}" height="${FH}" rx="6" fill="#000"/></mask>
-<g mask="url(#m)"><rect width="${W}" height="${H}" fill="${f.b}"/>${tex}
-<rect width="${W}" height="${H}" fill="url(#shade)"/></g>
-<rect x="${FX - 3}" y="${FY - 3}" width="${FW + 6}" height="${FH + 6}" rx="8" fill="none" stroke="${f.b}" stroke-width="6"/>
-<rect x="${FX - 6}" y="${FY + FH}" width="${FW + 12}" height="14" rx="4" fill="${t.plat.edge}"/>
-<rect x="${FX - 6}" y="${FY + FH + 10}" width="${FW + 12}" height="8" fill="${t.plat.dark}" fill-opacity="0.6"/>
-<rect x="${FX}" y="${FY}" width="${FW}" height="22" fill="url(#topsh)"/>
-<rect x="${FX}" y="${FY}" width="18" height="${FH}" fill="url(#lsh)"/><rect x="${FX + FW - 18}" y="${FY}" width="18" height="${FH}" fill="url(#rsh)"/>`,
-    lin('shade', [[0, '#000', 0.25], [0.15, '#000', 0], [0.85, '#000', 0], [1, '#000', 0.35]]) +
-    lin('topsh', [[0, '#000', 0.45], [1, '#000', 0]]) +
-    lin('lsh', [[0, '#000', 0.4], [1, '#000', 0]], false) + lin('rsh', [[0, '#000', 0], [1, '#000', 0.4]], false));
-}
-
 /** Floor strip inside the field (what the players walk on). */
 export function floorSVG(world: number): string {
   const t = THEMES[world];
@@ -250,3 +221,34 @@ ${Array.from({ length: 20 }, (_, i) => `<rect x="${i * 60 + 2}" y="8" width="56"
 }
 
 export const WORLD_BG = [city, desert, forest, ice, lava];
+
+/** Cloud look per world: [shadow, body, highlight, opacity]. */
+const CLOUD_TONES: [string, string, string, number][] = [
+  ['#3a2a6a', '#6a5aa8', '#b8a8f0', 0.55], // city night: violet, moon-lit tops
+  ['#c0587a', '#ff9a9a', '#ffe0c0', 0.75], // desert sunset: pink with golden tops
+  ['#1f5a46', '#5a9a7a', '#c8f0d0', 0.35], // forest: pale mist
+  ['#4a7ab0', '#a8d4f0', '#ffffff', 0.6], // ice: frosty white-blue
+  ['#1a0a08', '#3a1a14', '#ff7a3a', 0.8], // volcano: dark ash, lava-lit underside
+];
+
+/** A soft, layered, shaded cloud (back puffs in shadow, front puffs lit from above). 360x160. */
+export function cloudSVG(world: number, seed: number): string {
+  const r = new Rng(900 + world * 31 + seed);
+  const [sh, body, hi, op] = CLOUD_TONES[world];
+  const lava = world === 4;
+  const puffs = (n: number, y: number, rr: [number, number], spread: number) =>
+    Array.from({ length: n }, (_, i) => ({ x: 180 + (i - (n - 1) / 2) * spread + r.range(-12, 12), y: y + r.range(-8, 8), r: r.range(rr[0], rr[1]) }));
+  const back = puffs(4, 92, [34, 48], 62), front = puffs(5, 104, [26, 40], 52), top = puffs(3, 74, [28, 42], 58);
+  const c = (p: { x: number; y: number; r: number }, fill: string) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.r.toFixed(1)}" fill="${fill}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 160" width="360" height="160"><defs>
+<radialGradient id="cb" cx="50%" cy="${lava ? 75 : 30}%" r="70%"><stop offset="0" stop-color="${hi}"/><stop offset="0.55" stop-color="${body}"/><stop offset="1" stop-color="${sh}"/></radialGradient>
+<linearGradient id="cs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lava ? sh : hi}" stop-opacity="${lava ? 0 : 0.9}"/><stop offset="0.6" stop-color="${body}" stop-opacity="0"/><stop offset="1" stop-color="${lava ? hi : sh}" stop-opacity="${lava ? 0.7 : 0.55}"/></linearGradient>
+<filter id="soft" x="-20%" y="-30%" width="140%" height="160%"><feGaussianBlur stdDeviation="3"/></filter></defs>
+<g opacity="${op}" filter="url(#soft)">
+<ellipse cx="180" cy="128" rx="150" ry="16" fill="${sh}" opacity="0.45"/>
+<g>${back.map((p) => c(p, sh)).join('')}</g>
+<rect x="40" y="100" width="280" height="30" rx="15" fill="url(#cb)"/>
+<g>${top.map((p) => c(p, 'url(#cb)')).join('')}${front.map((p) => c(p, 'url(#cb)')).join('')}</g>
+<g>${[...top, ...front].map((p) => c(p, 'url(#cs)')).join('')}</g>
+</g></svg>`;
+}

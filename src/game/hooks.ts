@@ -1,5 +1,6 @@
 // Contract between the Phaser stage and the DOM interface.
 import type { PowerType } from '../sim/constants';
+import type { LevelTally } from '../sim/score';
 
 export type Mode = 'campaign' | 'endless';
 export interface RunConfig { mode: Mode; players: 1 | 2; level: number }
@@ -15,7 +16,9 @@ export interface HudState {
   hi: number;
 }
 export interface LevelResult {
-  level: number; levelName: string; stars: number; timeBonus: number; popped: number; base: number; total: number;
+  level: number; levelName: string; stars: number; popped: number;
+  /** prevTotal + levelPoints + timeBonus = newTotal, exactly */
+  tally: LevelTally;
   newBest: boolean; players: number; lastLevel: boolean; scores: number[];
 }
 export interface GameOverResult {

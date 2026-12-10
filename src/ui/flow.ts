@@ -10,6 +10,7 @@ import type { Board } from '../save';
 import { closeTop, fadeVeil, h, hasModal, onDevice, show } from './core';
 import { banner, setHudVisible, hudUpdate, mountHud, pickupToast, refreshTouch, toast, touchLadder, unmountHud } from './hud';
 import { worldMap } from './map';
+import { relayout } from './stageLayout';
 import { mainMenu, splash } from './menu';
 import { gameOver, levelComplete, pauseMenu } from './results';
 import { confirm, help, scores, settings, updateDialog } from './screens';
@@ -25,20 +26,20 @@ export const flow = {
     hooks.hud = (s) => {
       hudUpdate(s);
       const sim = app.stage.sim;
-      if (sim) {
-        const p = sim.players[0];
-        touchLadder(!!p && !p.out && (!!p.ladder || sim.ladders.some((l) => Math.abs(l.x - p.x) < 26 && p.y >= l.top - 2 && p.y <= l.bottom + 2)));
+      if (sim) for (const p of sim.players) {
+        touchLadder(p.idx, !p.out && (!!p.ladder || sim.ladders.some((l) => Math.abs(l.x - p.x) < 30 && p.y >= l.top - 2 && p.y <= l.bottom + 2)));
       }
     };
     hooks.banner = (t, s, ms) => banner(t, s, ms);
-    hooks.levelComplete = (r) => { input.gameplay = false; setHudVisible(false); levelComplete(r); };
-    hooks.gameOver = (r) => { input.gameplay = false; setHudVisible(false); gameOver(r); };
+    hooks.levelComplete = (r) => { input.gameplay = false; setHudVisible(false); app.stage.fadeActors(false); levelComplete(r); };
+    hooks.gameOver = (r) => { input.gameplay = false; setHudVisible(false); app.stage.fadeActors(false); gameOver(r); };
     hooks.wave = (n) => { if (n > 1) banner(`גל ${n}`, '', 900); };
     hooks.pickup = (k, p) => pickupToast(k, p, app.stage.run?.cfg.players ?? 1);
     hooks.requestPause = () => flow.pause();
     hooks.vibrate = (ms) => vibrate(ms);
     onDevice(() => refreshTouch());
     window.addEventListener('gamepadconnected', () => refreshTouch());
+    window.addEventListener('gamepaddisconnected', () => setTimeout(refreshTouch, 50));
     flow.applySettings();
     // Android back button
     const capApp = window.Capacitor?.Plugins?.App;
@@ -46,6 +47,7 @@ export const flow = {
     capApp?.addListener?.('pause', () => flow.pause());
     const q = new URLSearchParams(location.search);
     if (q.get('level')) { initAudio(); void flow.startCampaign((Number(q.get('players')) || 1) as 1 | 2, Number(q.get('level'))); return; }
+    if (q.get('settings')) { initAudio(); flow.menu(); flow.settings(false); return; }
     if (q.get('endless')) { initAudio(); void flow.startEndless((Number(q.get('endless')) || 1) as 1 | 2); return; }
     splash();
   },
@@ -158,6 +160,7 @@ export const flow = {
     setVolumes(s.music, s.sfx);
     setVibration(s.vibration);
     document.body.classList.toggle('low', s.quality === 'low');
+    relayout();
     refreshTouch();
     app.save.save();
   },

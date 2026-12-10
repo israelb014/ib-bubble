@@ -218,7 +218,7 @@ export class World {
       combo = this.t - pl.lastPop <= COMBO_WINDOW ? Math.min(pl.combo + 1, 5) : 1;
       pl.combo = combo; pl.lastPop = this.t;
       pl.streak++; pl.pops++;
-      points = points * combo * this.multiplier();
+      points = Math.round(points * combo * this.multiplier());
       pl.score += points;
     }
     this.popped++;

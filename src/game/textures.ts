@@ -1,7 +1,8 @@
 // Turns the SVG art into Phaser textures (rasterized once, at the display resolution).
 import Phaser from 'phaser';
 import { ballSVG, glowSVG, shadowSVG, sparkSVG } from '../art/ball';
-import { BG_H, BG_W, WORLD_BG, floorSVG, frameSVG } from '../art/backgrounds';
+import { BG_H, BG_W, WORLD_BG, cloudSVG, floorSVG } from '../art/backgrounds';
+import { frameSVG } from '../art/frames';
 import { POSES, mascotSVG } from '../art/mascot';
 import { THEMES } from '../art/palette';
 import { capsuleSVG, harpoonSVG, laserSVG, ropeSVG, shieldBubbleSVG } from '../art/props';
@@ -61,7 +62,7 @@ export async function loadWorld(tm: Phaser.Textures.TextureManager, w: number, r
   t.balls.forEach((c, ci) => jobs.push(svgTexture(tm, `pglow_${w}_${ci}`, glowSVG(c.base), 32, 32, res)));
   jobs.push(svgTexture(tm, `floor_${w}`, floorSVG(w), 1200, 28, Math.min(res, 1.5)));
   const bgRes = Math.min(res, 1.25);
-  jobs.push(svgTexture(tm, `frame_${w}`, frameSVG(w), 1280, 720, bgRes));
+  for (let i = 0; i < 3; i++) jobs.push(svgTexture(tm, `cloud_${w}_${i}`, cloudSVG(w, i), 360, 160, Math.min(res, 1)));
   const layers = WORLD_BG[w]();
   for (const k of ['sky', 'far', 'mid', 'glow'] as const) {
     if (layers[k]) jobs.push(svgTexture(tm, `bg_${w}_${k}`, layers[k], BG_W, BG_H, k === 'sky' ? Math.min(bgRes, 0.75) : bgRes));
@@ -72,7 +73,15 @@ export async function loadWorld(tm: Phaser.Textures.TextureManager, w: number, r
   for (const o of [...loadedWorlds]) {
     if (o === w || keep.includes(o)) continue;
     for (const k of ['sky', 'far', 'mid', 'glow']) if (tm.exists(`bg_${o}_${k}`)) tm.remove(`bg_${o}_${k}`);
-    if (tm.exists(`frame_${o}`)) tm.remove(`frame_${o}`);
+    for (let i = 0; i < 3; i++) if (tm.exists(`cloud_${o}_${i}`)) tm.remove(`cloud_${o}_${i}`);
     loadedWorlds.delete(o);
   }
+}
+
+let frameSeq = 0;
+/** Frame + side art for the whole stage (W x H, arena at ox,oy). Returns the new texture key. */
+export async function buildFrame(tm: Phaser.Textures.TextureManager, w: number, W: number, H: number, ox: number, oy: number, res: number) {
+  const key = `frame_${w}_${++frameSeq}`;
+  await svgTexture(tm, key, frameSVG(w, W, H, ox, oy), Math.ceil(W), Math.ceil(H), Math.min(res, 1.25));
+  return key;
 }

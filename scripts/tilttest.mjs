@@ -1,0 +1,17 @@
+import { chromium } from 'playwright-core';
+const b = await chromium.launch({ channel: 'chrome' });
+const ctx = await b.newContext({ viewport: { width: 936, height: 432 }, hasTouch: true });
+const p = await ctx.newPage();
+await p.goto('http://localhost:4318/');
+await p.evaluate(() => localStorage.setItem('ibbubble.save', JSON.stringify({ schema: 2, unlocked: 30, settings: { touchMode: 'tilt', tipsSeen: ['tilt'] } })));
+await p.goto('http://localhost:4318/?level=1'); await p.waitForTimeout(3500);
+const x0 = await p.evaluate(() => window.__ib.stage.sim.players[0].x);
+const send = (beta) => p.evaluate((b) => { const e = new Event('deviceorientation'); Object.assign(e, { beta: 0, gamma: b, alpha: 0 }); window.dispatchEvent(e); }, beta);
+await send(-20); await p.waitForTimeout(500);
+const x1 = await p.evaluate(() => window.__ib.stage.sim.players[0].x);
+await send(0); await p.waitForTimeout(300);
+const x2 = await p.evaluate(() => window.__ib.stage.sim.players[0].x);
+await p.waitForTimeout(300);
+const x3 = await p.evaluate(() => window.__ib.stage.sim.players[0].x);
+console.log({ tiltMoved: Math.round(x1 - x0), stopped: Math.round(x3 - x2) });
+await b.close();

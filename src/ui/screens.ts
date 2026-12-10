@@ -2,10 +2,13 @@
 import { icon } from '../art/icons';
 import { POWER_COLORS } from '../art/props';
 import { app } from '../app';
-import { platform, VERSION } from '../platform/platform';
-import type { Board } from '../save';
+import { isTouchDevice, platform, VERSION } from '../platform/platform';
+import { computeLayout, readInsets } from '../layout';
+import { TouchControls, planControls, renderPlan } from '../input/touch';
+import { input } from '../input/input';
+import type { Board, TouchMode } from '../save';
 import { POWER_NAMES, type PowerType } from '../sim/constants';
-import { button, closeLayer, fmt, h, modal, setFocus, show, svgEl } from './core';
+import { button, closeLayer, fitAll, fmt, h, modal, setFocus, show, svgEl } from './core';
 import { flow } from './flow';
 
 // ---------------- high scores ----------------
@@ -126,38 +129,116 @@ function controlsPanel() {
   return h('div', null, h('div', { class: 'segs', style: { width: '300px', margin: '0 auto' } }, tPad, tKb), body);
 }
 
+function touchPanel(apply: () => void) {
+  const s = app.save.data.settings;
+  const previewBox = h('div', { class: 'tprev' });
+  const stageBox = h('div', { class: 'tprev-stage' });
+  previewBox.append(stageBox);
+  let prevPlayers: 1 | 2 = 1;
+  const drawPreview = () => {
+    // the real screen when it is a phone / tablet, otherwise a typical 19.5:9 phone
+    const touchScreen = isTouchDevice();
+    const vw = touchScreen ? window.innerWidth : 2340, vh = touchScreen ? window.innerHeight : 1080;
+    const L = computeLayout(vw, vh, touchScreen ? readInsets() : { l: 0, r: 0, t: 0, b: 0 }, { touch: true, size: s.touchSize });
+    const k = Math.min(500 / L.W, 250 / L.H);
+    stageBox.innerHTML = '';
+    Object.assign(stageBox.style, { width: `${L.W}px`, height: `${L.H}px`, transform: `scale(${k})` });
+    previewBox.style.width = `${L.W * k}px`; previewBox.style.height = `${L.H * k}px`;
+    stageBox.append(h('div', { class: 'tprev-arena', style: { left: `${L.ox}px`, top: `${L.oy}px` } }, h('span', null, 'זירת המשחק')));
+    const ctlBox = h('div', { style: { position: 'absolute', inset: '0' } });
+    stageBox.append(ctlBox);
+    renderPlan(ctlBox, planControls(L, s, prevPlayers), s.touchOpacity, true);
+  };
+  const changed = () => { apply(); drawPreview(); };
+  const tiltRow = h('div', { class: 'setting' }, h('div', { class: 'lab' }, 'רגישות הטיה'),
+    h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center' } },
+      slider((s.tiltSens - 0.4) / 2.1, false, (v) => { s.tiltSens = 0.4 + v * 2.1; changed(); }),
+      button('כיול', { color: 'blue', small: true, onPress: async () => {
+        await TouchControls.askMotion();
+        const c = input.touchCtl;
+        s.tiltZero = Math.max(-60, Math.min(60, c ? c.currentTilt() : 0));
+        changed(); flow.toast('ההטיה כוילה: המצב הנוכחי הוא "עומד"');
+      } })));
+  const showTilt = () => { tiltRow.style.display = s.touchMode === 'tilt' ? '' : 'none'; };
+  showTilt();
+  const modes = segs<TouchMode>([['joystick', "ג'ויסטיק צף"], ['buttons', 'כפתורים'], ['zones', 'אזורי מסך'], ['tilt', 'הטיה']], s.touchMode, (v) => {
+    s.touchMode = v; prevPlayers = 1; showTilt(); changed();
+    if (v === 'tilt') void TouchControls.askMotion();
+  });
+  const modes2 = segs<'buttons' | 'joystick'>([['buttons', 'כפתורים'], ['joystick', "ג'ויסטיק"]], s.touchMode2, (v) => { s.touchMode2 = v; prevPlayers = 2; changed(); });
+  const tog = (label: string, on: boolean, set: (v: boolean) => void) =>
+    h('div', { class: 'setting row2' }, h('div', { class: 'lab' }, label), toggle(on, (v) => { set(v); changed(); }));
+  const left = h('div', { class: 'tcol' },
+    h('div', { class: 'setting' }, h('div', { class: 'lab' }, 'שחקן אחד'), modes),
+    h('div', { class: 'setting' }, h('div', { class: 'lab' }, '2 שחקנים בטלפון אחד'), modes2),
+    tiltRow,
+    h('div', { class: 'setting' }, h('div', { class: 'lab' }, 'גודל'), slider((s.touchSize - 0.75) / 0.6, true, (v) => { s.touchSize = 0.75 + v * 0.6; changed(); })),
+    h('div', { class: 'setting' }, h('div', { class: 'lab' }, 'שקיפות'), slider((s.touchOpacity - 0.25) / 0.75, false, (v) => { s.touchOpacity = 0.25 + v * 0.75; changed(); })),
+  );
+  const right = h('div', { class: 'tcol' },
+    h('div', { class: 'lab', style: { font: "800 22px 'Rubik'" } }, 'תצוגה מקדימה'),
+    previewBox,
+    h('div', { class: 'tgrid' },
+      tog('החלף צדדים', s.swapSides, (v) => { s.swapSides = v; }),
+      tog('רטט בירייה', s.fireVibrate, (v) => { s.fireVibrate = v; }),
+      tog('ירי אוטומטי', s.autoFire, (v) => { s.autoFire = v; }),
+      h('div', { class: 'setting row2' }, h('div', { class: 'lab' }, 'כפתורי מגע'),
+        segs([['auto', 'אוטו'], ['on', 'תמיד'], ['off', 'כבוי']], s.touch, (v) => { s.touch = v; changed(); }))),
+  );
+  drawPreview();
+  return h('div', { style: { display: 'flex', gap: '26px', flex: '1' } }, right, left);
+}
+
 export function settings(fromPause: boolean, onClose: () => void) {
   const s = app.save.data.settings;
   const apply = () => flow.applySettings();
-  const left = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px', flex: '1' } },
+  const general = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '14px', flex: '1', maxWidth: '620px', margin: '0 auto', width: '100%' } },
     h('div', { class: 'setting' }, h('div', { class: 'lab' }, 'מוזיקה', svgEl(icon('music', 26, '#2a8ef0'))), slider(s.music, false, (v) => { s.music = v; apply(); })),
     h('div', { class: 'setting' }, h('div', { class: 'lab' }, 'אפקטים קוליים', svgEl(icon('sound', 26, '#f5a312'))), slider(s.sfx, true, (v) => { s.sfx = v; apply(); })),
     h('div', { class: 'setting', style: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' } },
       h('div', { class: 'lab' }, 'רטט', svgEl(icon('vibrate', 26, '#6a7a90'))), toggle(s.vibration, (v) => { s.vibration = v; apply(); })),
     h('div', { class: 'setting' }, h('div', { class: 'lab' }, 'איכות גרפית'),
       segs([['high', 'גבוהה'], ['medium', 'בינונית'], ['low', 'נמוכה']], s.quality, (v) => { s.quality = v; apply(); flow.qualityChanged(); })),
-    h('div', { class: 'setting' }, h('div', { class: 'lab' }, 'כפתורי מגע'),
-      segs([['auto', 'אוטומטי'], ['on', 'תמיד'], ['off', 'כבוי']], s.touch, (v) => { s.touch = v; apply(); })),
   );
-  const right = h('div', { style: { flex: '1.05', borderRight: '2px solid rgba(0,0,0,0.12)', paddingRight: '26px' } },
-    h('div', { style: { font: "900 28px 'Rubik'", marginBottom: '8px' } }, 'מקשים ובקרים'), controlsPanel());
+  const body = h('div', { style: { flex: '1', display: 'flex', minHeight: '0' } });
+  const panels: Record<string, () => HTMLElement> = {
+    general: () => general,
+    touch: () => touchPanel(apply),
+    keys: () => h('div', { style: { flex: '1', maxWidth: '760px', margin: '0 auto' } }, controlsPanel()),
+  };
+  const tabBox = h('div', { class: 'tabs', style: { alignSelf: 'center' } });
+  const tabEls: Record<string, HTMLElement> = {};
+  const pick = (k: string) => {
+    Object.entries(tabEls).forEach(([kk, el]) => el.classList.toggle('on', kk === k));
+    body.innerHTML = ''; body.append(panels[k]());
+    fitAll();
+  };
+  for (const [k, label] of [['general', 'כללי'], ['touch', 'שליטה'], ['keys', 'מקשים ובקרים']] as const) {
+    const t = h('div', { class: 'tab', 'data-nav': '' }, label);
+    t.addEventListener('click', () => pick(k));
+    t.addEventListener('focusin-nav', () => pick(k));
+    tabEls[k] = t; tabBox.append(t);
+  }
   const close = () => { app.save.save(); m ? m.close() : null; onClose(); };
   const save = button('שמור', { color: 'green', onPress: close });
-  save.style.minWidth = '300px';
+  save.style.minWidth = '260px';
   const reset = button('אפס התקדמות', { color: 'gray', small: true, icon: icon('restart', 22, '#33405a'), onPress: () => confirm('לאפס את כל ההתקדמות?', 'כל השלבים, הכוכבים והשיאים יימחקו. ההגדרות נשמרות.', 'אפס', () => { app.save.resetProgress(); flow.toast('ההתקדמות אופסה'); }) });
-  const card = h('div', { class: 'card light', style: { position: 'absolute', left: '90px', right: '90px', top: '96px', bottom: '16px', padding: '18px 30px', display: 'flex', flexDirection: 'column', gap: '10px' } },
-    h('div', { style: { display: 'flex', gap: '30px', flex: '1' } }, right, left),
+  const card = h('div', { class: 'card light fit', style: { position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: '1120px', height: '640px', padding: '16px 30px', display: 'flex', flexDirection: 'column', gap: '12px' } },
+    h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' } },
+      h('div', { class: 'title', style: { fontSize: '46px', display: 'flex', gap: '12px', alignItems: 'center' } }, svgEl(icon('gear', 46, '#ffd84a')), 'הגדרות'),
+      tabBox,
+      h('div', { style: { width: '200px' } })),
+    body,
     h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
       h('div', { class: 'version' }, `גרסה ${VERSION}`),
       h('div', { style: { display: 'flex', gap: '18px', alignItems: 'center' } }, fromPause ? null : reset, save),
       h('div', { class: 'version' }, platform() === 'web' ? 'גרסת דפדפן' : platform() === 'android' ? 'Android' : 'מחשב')));
-  const title = h('div', { class: 'title', style: { fontSize: '54px', position: 'absolute', top: '10px', left: '0', right: '0', display: 'flex', gap: '14px', justifyContent: 'center', alignItems: 'center' } }, svgEl(icon('gear', 54, '#ffd84a')), 'הגדרות');
-  const back = button('חזרה', { color: 'gray', small: true, icon: icon('back', 24, '#33405a'), onPress: close });
-  back.style.cssText += ';position:absolute;top:24px;left:24px';
-  const wrap = h('div', { style: { position: 'absolute', inset: '0' } }, title, back, card);
+  const first = new URLSearchParams(location.search).get('settab') ?? 'general';
+  pick(first);
+  const wrap = h('div', { style: { position: 'absolute', inset: '0' } }, card);
   let m: { close: () => void } | null = null;
-  if (fromPause) m = modal(wrap, { onBack: close, focus: save });
-  else show(h('div', null, h('div', { class: 'modal-back' }), wrap), { onBack: close, focus: save });
+  if (fromPause) m = modal(wrap, { onBack: close, focus: tabEls[first] });
+  else show(h('div', null, h('div', { class: 'modal-back' }), wrap), { onBack: close, focus: tabEls[first] });
 }
 
 // ---------------- help: power-ups ----------------

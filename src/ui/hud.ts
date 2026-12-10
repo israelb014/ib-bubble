@@ -7,6 +7,9 @@ import { app } from '../app';
 import { isTouchDevice } from '../platform/platform';
 import type { HudState } from '../game/hooks';
 import { $ui, fmt, h, svgEl } from './core';
+import { TouchControls } from '../input/touch';
+import { vibrate } from '../platform/haptics';
+import { getLayout, onLayout, setTouchSpace } from './stageLayout';
 import { POWER_NAMES, type PowerType } from '../sim/constants';
 
 const RING_R = 34;
@@ -48,7 +51,6 @@ const clock = (t: number) => {
 
 let root: HTMLElement | null = null;
 let update: ((s: HudState) => void) | null = null;
-let touchEl: HTMLElement | null = null;
 
 export function mountHud(players: number, mode: 'campaign' | 'endless', onPause: () => void) {
   unmountHud();
@@ -57,8 +59,10 @@ export function mountHud(players: number, mode: 'campaign' | 'endless', onPause:
   const panels: { el: HTMLElement; hearts: HTMLElement; score: HTMLElement; lives: number; shield: HTMLElement }[] = [];
   let lastKey = '';
 
-  const pauseBtn = h('div', { class: 'clickable', style: { position: 'absolute', left: '50%', bottom: '8px', transform: 'translateX(-50%)', width: '58px', height: '50px', borderRadius: '16px', background: 'rgba(10,12,40,0.55)', border: '2px solid rgba(255,255,255,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' } }, svgEl(icon('pause', 26, '#fff')));
-  pauseBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); onPause(); });
+  // pause lives in the top bar, next to the timer (never on the play field)
+  const pauseLeft = mode === 'campaign' && players === 1 ? 212 : mode === 'campaign' ? 520 : 388;
+  const pauseBtn = h('div', { class: 'clickable pausebtn', style: { left: `${pauseLeft}px` } }, svgEl(icon('pause', 28, '#fff')));
+  pauseBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onPause(); });
   root.append(pauseBtn);
 
   const timer = ring(96, '#ffd84a');
@@ -124,10 +128,16 @@ export function mountHud(players: number, mode: 'campaign' | 'endless', onPause:
     let endlessHi: HTMLElement | null = null;
     let mult: HTMLElement | null = null; let etime: HTMLElement | null = null;
     if (mode === 'endless') {
-      mult = h('div', { class: 'combo', style: { left: 'auto', right: '24px', bottom: '14px', fontSize: '50px', color: '#ffb347' } });
-      etime = h('div', { class: 'pill', style: { position: 'absolute', right: '24px', bottom: '80px', fontSize: '22px' } });
-      endlessHi = h('div', { class: 'pill', style: { position: 'absolute', left: '24px', bottom: '80px', fontSize: '22px' } });
-      root.append(mult, etime, endlessHi);
+      // everything stays in the top bar, nothing over the play field
+      mult = h('div', { class: 'combo', style: { left: '832px', right: 'auto', top: '14px', bottom: 'auto', fontSize: '46px', color: '#ffb347' } });
+      etime = h('span', { class: 'num' });
+      endlessHi = h('span', { class: 'num' });
+      const wv = (center as any).wave as HTMLElement;
+      wv.style.fontSize = '20px';
+      wv.append(etime, h('span', { style: { opacity: '0.5' } }, '·'), endlessHi);
+      (center as any).waveLabel = h('span');
+      wv.prepend((center as any).waveLabel, h('span', { style: { opacity: '0.5' } }, '·'));
+      root.append(mult);
       if (players === 1) { /* single endless: panel on the right only */ }
     }
     update = (s) => {
@@ -138,13 +148,13 @@ export function mountHud(players: number, mode: 'campaign' | 'endless', onPause:
         const key = `${s.level}`;
         if (key !== lastKey) { lastKey = key; lvl.textContent = `שלב ${s.level}: ${s.levelName}`; }
       } else {
-        const wv = (center as any).wave as HTMLElement;
-        const t = `גל: ${s.wave}`;
-        if (wv.textContent !== t) wv.textContent = t;
+        const wl = (center as any).waveLabel as HTMLElement;
+        const t = `גל ${s.wave}`;
+        if (wl.textContent !== t) wl.textContent = t;
         const mt = `X${s.multiplier}`;
         if (mult!.textContent !== mt) { mult!.textContent = mt; mult!.animate([{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 300 }); }
-        etime!.textContent = `זמן: ${clock(s.timeLeft)}`;
-        endlessHi!.textContent = `שיא: ${fmt(s.hi)}`;
+        etime!.textContent = clock(s.timeLeft);
+        endlessHi!.textContent = `שיא ${fmt(s.hi)}`;
       }
       const best = s.players.reduce((a, p) => Math.max(a, p.combo), 0);
       updateCombo(combo, best);
@@ -184,29 +194,31 @@ export function mountHud(players: number, mode: 'campaign' | 'endless', onPause:
     if (c > 1) el.animate([{ transform: 'scale(1.6) rotate(-6deg)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'cubic-bezier(.2,1.6,.4,1)' });
   }
 
-  $ui().append(root);
-  mountTouch(onPause);
+  $hud().append(root);
+  hudPlayers = players;
+  refreshTouch();
+  maybeTip();
 }
 
 export function hudUpdate(s: HudState) { update?.(s); }
-export function setHudVisible(v: boolean) { if (root) root.style.opacity = v ? '1' : '0'; if (touchEl) touchEl.style.visibility = v ? '' : 'hidden'; }
+export function setHudVisible(v: boolean) { if (root) root.style.opacity = v ? '1' : '0'; ctl?.setVisible(v); tipEl?.remove(); }
 
 export function unmountHud() {
   root?.remove(); root = null; update = null;
-  touchEl?.remove(); touchEl = null;
-  input.touch = { left: false, right: false, up: false, down: false, fire: false };
+  tipEl?.remove(); tipEl = null;
+  refreshTouch();
 }
 
 export function banner(title: string, sub = '', ms = 1400) {
   const b = h('div', { class: 'banner passive' }, h('div', { class: 't1' }, title), sub ? h('div', { class: 't2' }, sub) : null);
-  $ui().append(b);
+  (root ? $hud() : $ui()).append(b);
   setTimeout(() => b.classList.add('out'), ms);
   setTimeout(() => b.remove(), ms + 400);
 }
 
 export function toast(text: string, iconName?: string, color = '#fff') {
   const t = h('div', { class: 'toast passive' }, iconName ? svgEl(icon(iconName, 30, color)) : null, text);
-  $ui().append(t);
+  (root ? $hud() : $ui()).append(t);
   setTimeout(() => t.remove(), 1700);
 }
 
@@ -215,42 +227,71 @@ export function pickupToast(kind: PowerType, player: number, players: number) {
 }
 
 // ---------------- touch ----------------
-function touchWanted() {
+const $hud = () => document.getElementById('hudlayer')!;
+let ctl: TouchControls | null = null;
+let hudPlayers = 1;
+let tipEl: HTMLElement | null = null;
+let mountedSig = '';
+
+function controls() {
+  if (!ctl) {
+    ctl = new TouchControls(document.getElementById('touch')!);
+    ctl.onFire = () => { if (app.save.data.settings.fireVibrate) vibrate(12); };
+    input.touchCtl = ctl;
+    onLayout(() => { if (ctl?.active) refreshTouch(); });
+  }
+  return ctl;
+}
+
+export function touchWanted() {
   const pref = app.save.data.settings.touch;
   if (pref === 'on') return true;
   if (pref === 'off') return false;
   return isTouchDevice() && !input.hasPad();
 }
 
+/** Show / hide the touch controls (gameplay only, hidden while a gamepad is connected). */
 export function refreshTouch() {
-  if (!touchEl) return;
-  touchEl.style.display = touchWanted() ? '' : 'none';
+  const c = controls();
+  const want = !!root && touchWanted();
+  const st = app.save.data.settings;
+  input.autoFire = want && st.autoFire;
+  if (want) {
+    setTouchSpace(true);
+    // re-render only when something changed (a remount would drop fingers already down)
+    const sig = JSON.stringify([getLayout(), st.touchMode, st.touchMode2, st.touchSize, st.touchOpacity, st.swapSides, hudPlayers]);
+    if (!c.active || sig !== mountedSig) { c.mount(getLayout(), st, hudPlayers); mountedSig = sig; }
+  } else {
+    mountedSig = '';
+    c.unmount();
+    setTouchSpace(false);
+  }
 }
 
-function mountTouch(_onPause: () => void) {
-  touchEl = h('div', { class: 'touch' });
-  const mk = (cls: string, style: Record<string, string>, ic: string, key: keyof typeof input.touch, size = 50) => {
-    const b = h('div', { class: `tb ${cls}`, style }, svgEl(ic));
-    const set = (on: boolean) => { if (on && key === 'fire' && !input.touch.fire) input.tapTouchFire(); input.touch[key] = on; b.classList.toggle('on', on); };
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); set(true); });
-    b.addEventListener('pointerup', () => set(false));
-    b.addEventListener('pointercancel', () => set(false));
-    b.addEventListener('lostpointercapture', () => set(false));
-    void size;
-    return b;
-  };
-  const arrow = (rot: number) => `<svg viewBox="0 0 24 24" width="56" height="56" style="transform:rotate(${rot}deg)"><path d="M15 5 8 12l7 7" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const left = mk('', { width: '128px', height: '128px', left: '28px', bottom: '30px' }, arrow(0), 'left');
-  const right = mk('', { width: '128px', height: '128px', left: '176px', bottom: '30px' }, arrow(180), 'right');
-  const up = mk('', { width: '92px', height: '92px', left: '1032px', bottom: '220px', display: 'none' }, arrow(90), 'up');
-  const down = mk('', { width: '92px', height: '92px', left: '1150px', bottom: '220px', display: 'none' }, arrow(-90), 'down');
-  const harpoon = `<svg viewBox="0 0 24 24" width="84" height="84"><path d="M12 22V8" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M6.5 10 12 2l5.5 8z" fill="#fff"/></svg>`;
-  const fire = mk('fire', {}, harpoon, 'fire');
-  touchEl.append(left, right, up, down, fire);
-  (touchEl as any).ladder = (on: boolean) => { up.style.display = down.style.display = on ? '' : 'none'; };
-  $ui().append(touchEl);
-  refreshTouch();
-}
+/** Ladder buttons only appear near a ladder. */
+export function touchLadder(player: number, on: boolean) { ctl?.ladder(player, on); }
 
-/** Show ladder buttons only when the player stands near a ladder. */
-export function touchLadder(on: boolean) { (touchEl as any)?.ladder?.(on); }
+const TIPS: Record<string, (swap: boolean) => string> = {
+  joystick: (sw) => `גע בכל מקום ב${sw ? 'צד ימין' : 'צד שמאל'} של המסך וגרור: ימינה ושמאלה כדי ללכת, למעלה ולמטה לסולם. גע ב${sw ? 'צד שמאל' : 'צד ימין'} כדי לירות.`,
+  buttons: () => 'החצים מזיזים את הדמות, הכפתור הגדול יורה. חיצי הסולם מופיעים כשעומדים ליד סולם.',
+  zones: (sw) => `גע ב${sw ? 'צד ימין' : 'צד שמאל'}: הדמות הולכת לכיוון האצבע. החלק למעלה או למטה לסולם. גע ב${sw ? 'צד שמאל' : 'צד ימין'} כדי לירות.`,
+  tilt: () => 'הטה את המכשיר ימינה ושמאלה כדי ללכת. גע בכל מקום כדי לירות, והחלק למעלה או למטה לסולם.',
+  two: () => 'כל שחקן בחצי שלו של המסך: שחקן 1 מימין, שחקן 2 משמאל. חצים לתנועה וכפתור לירייה.',
+};
+
+/** First time with a control scheme: a short tip on the first level. */
+function maybeTip() {
+  if (!ctl?.active) return;
+  const st = app.save.data.settings;
+  const key = hudPlayers === 2 ? `two-${st.touchMode2}` : st.touchMode;
+  if (st.tipsSeen.includes(key)) return;
+  st.tipsSeen.push(key);
+  app.save.save();
+  const text = hudPlayers === 2 ? TIPS.two(false) : TIPS[st.touchMode](st.swapSides);
+  tipEl?.remove();
+  tipEl = h('div', { class: 'tip clickable' }, h('div', { class: 'tip-t' }, 'איך משחקים?'), h('div', null, text), h('div', { class: 'tip-s' }, 'אפשר לשנות בהגדרות ← שליטה'));
+  tipEl.addEventListener('pointerdown', () => { tipEl?.remove(); tipEl = null; });
+  $hud().append(tipEl);
+  const el = tipEl;
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 6500);
+}

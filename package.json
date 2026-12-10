@@ -1,0 +1,84 @@
+{
+  "name": "ib-bubble",
+  "version": "0.9.0",
+  "description": "IB Bubble - משחק ארקייד של פיצוץ בועות",
+  "author": "IB Fix",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "homepage": "https://israelb014.github.io/ib-bubble/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/israelb014/ib-bubble.git"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4318",
+    "test": "vitest run",
+    "electron:dev": "electron .",
+    "cap:sync": "cap sync android",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:linux": "electron-builder --linux --publish never",
+    "icons": "node scripts/icons.mjs"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/app": "^6.0.3",
+    "@capacitor/cli": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
+    "@capacitor/haptics": "^6.0.3",
+    "@fontsource/rubik": "^5.3.1",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "playwright-core": "^1.48.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9"
+  },
+  "build": {
+    "appId": "com.ibfix.ibbubble",
+    "productName": "IB Bubble",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "ib-bubble-${version}-portable.exe"
+    },
+    "nsis": {
+      "artifactName": "ib-bubble-${version}-setup.exe",
+      "shortcutName": "IB Bubble",
+      "oneClick": true,
+      "perMachine": false
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "artifactName": "ib-bubble-${version}.AppImage",
+      "desktop": {
+        "Name": "IB Bubble"
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "appId": "com.ibfix.ibbubble",
+  "appName": "IB Bubble",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#0b1030", "allowMixedContent": false }
+}

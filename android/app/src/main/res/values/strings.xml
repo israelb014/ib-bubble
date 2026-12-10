@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">IB Bubble</string>
+    <string name="title_activity_main">IB Bubble</string>
+    <string name="package_name">com.ibfix.ibbubble</string>
+    <string name="custom_url_scheme">com.ibfix.ibbubble</string>
+</resources>

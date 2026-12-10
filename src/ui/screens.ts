@@ -99,14 +99,14 @@ function controlsPanel() {
   tKb.addEventListener('focusin-nav', () => pick('kb')); tPad.addEventListener('focusin-nav', () => pick('pad'));
   const draw = () => {
     body.innerHTML = '';
-    const p = (n: number, color: string) => h('div', { style: { font: "900 24px 'Rubik'", color, margin: '12px 0 6px' } }, n === 1 ? 'שחקן 1 (אדום)' : 'שחקן 2 (כחול)');
+    const p = (n: number, color: string) => h('div', { style: { font: "900 22px 'Rubik'", color, margin: '8px 0 4px' } }, n === 1 ? 'שחקן 1 (אדום)' : 'שחקן 2 (כחול)');
     if (tab === 'kb') {
       body.append(
         p(1, '#d23a2a'),
         h('div', { class: 'ctl-grid' }, h('span', null, 'תנועה'), h('span', null, key('←'), ' ', key('→')), h('span', null, 'סולם'), h('span', null, key('↑'), ' ', key('↓')), h('span', null, 'ירייה'), h('span', null, key('Space'), ' / ', key('Enter'))),
         p(2, '#1a6ad0'),
         h('div', { class: 'ctl-grid' }, h('span', null, 'תנועה'), h('span', null, key('A'), ' ', key('D')), h('span', null, 'סולם'), h('span', null, key('W'), ' ', key('S')), h('span', null, 'ירייה'), h('span', null, key('Shift'))),
-        h('div', { style: { marginTop: '12px', font: "700 20px 'Rubik'" } }, 'הפסקה: ', key('Esc'), ' / ', key('P')),
+        h('div', { style: { marginTop: '8px', font: "700 20px 'Rubik'" } }, 'הפסקה: ', key('Esc'), ' / ', key('P')),
       );
     } else {
       body.append(
@@ -129,7 +129,7 @@ function controlsPanel() {
 export function settings(fromPause: boolean, onClose: () => void) {
   const s = app.save.data.settings;
   const apply = () => flow.applySettings();
-  const left = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '18px', flex: '1' } },
+  const left = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px', flex: '1' } },
     h('div', { class: 'setting' }, h('div', { class: 'lab' }, 'מוזיקה', svgEl(icon('music', 26, '#2a8ef0'))), slider(s.music, false, (v) => { s.music = v; apply(); })),
     h('div', { class: 'setting' }, h('div', { class: 'lab' }, 'אפקטים קוליים', svgEl(icon('sound', 26, '#f5a312'))), slider(s.sfx, true, (v) => { s.sfx = v; apply(); })),
     h('div', { class: 'setting', style: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' } },
@@ -145,13 +145,13 @@ export function settings(fromPause: boolean, onClose: () => void) {
   const save = button('שמור', { color: 'green', onPress: close });
   save.style.minWidth = '300px';
   const reset = button('אפס התקדמות', { color: 'gray', small: true, icon: icon('restart', 22, '#33405a'), onPress: () => confirm('לאפס את כל ההתקדמות?', 'כל השלבים, הכוכבים והשיאים יימחקו. ההגדרות נשמרות.', 'אפס', () => { app.save.resetProgress(); flow.toast('ההתקדמות אופסה'); }) });
-  const card = h('div', { class: 'card light', style: { position: 'absolute', left: '90px', right: '90px', top: '110px', bottom: '24px', padding: '24px 34px', display: 'flex', flexDirection: 'column', gap: '16px' } },
+  const card = h('div', { class: 'card light', style: { position: 'absolute', left: '90px', right: '90px', top: '96px', bottom: '16px', padding: '18px 30px', display: 'flex', flexDirection: 'column', gap: '10px' } },
     h('div', { style: { display: 'flex', gap: '30px', flex: '1' } }, right, left),
     h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
       h('div', { class: 'version' }, `גרסה ${VERSION}`),
       h('div', { style: { display: 'flex', gap: '18px', alignItems: 'center' } }, fromPause ? null : reset, save),
       h('div', { class: 'version' }, platform() === 'web' ? 'גרסת דפדפן' : platform() === 'android' ? 'Android' : 'מחשב')));
-  const title = h('div', { class: 'title', style: { position: 'absolute', top: '18px', left: '0', right: '0', display: 'flex', gap: '14px', justifyContent: 'center', alignItems: 'center' } }, svgEl(icon('gear', 54, '#ffd84a')), 'הגדרות');
+  const title = h('div', { class: 'title', style: { fontSize: '54px', position: 'absolute', top: '10px', left: '0', right: '0', display: 'flex', gap: '14px', justifyContent: 'center', alignItems: 'center' } }, svgEl(icon('gear', 54, '#ffd84a')), 'הגדרות');
   const back = button('חזרה', { color: 'gray', small: true, icon: icon('back', 24, '#33405a'), onPress: close });
   back.style.cssText += ';position:absolute;top:24px;left:24px';
   const wrap = h('div', { style: { position: 'absolute', inset: '0' } }, title, back, card);

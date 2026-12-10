@@ -15,6 +15,17 @@ const ANDROID_BTN: Record<number, number> = {
   19: 12, 20: 13, 21: 14, 22: 15, 110: 16, 4: 1,
 };
 
+/** Android WebView (TV remotes, D-pads) often sends an empty KeyboardEvent.code; derive it from key. */
+const KEY_TO_CODE: Record<string, string> = {
+  ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight',
+  Enter: 'Enter', ' ': 'Space', Escape: 'Escape', Backspace: 'Backspace', p: 'KeyP', P: 'KeyP',
+  Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight', Esc: 'Escape',
+};
+function codeOf(e: KeyboardEvent): string {
+  if (e.code && e.code !== 'Unidentified') return e.code;
+  return KEY_TO_CODE[e.key] ?? (e.keyCode === 13 || e.keyCode === 23 ? 'Enter' : e.key || '');
+}
+
 class InputManager {
   keys = new Set<string>();
   /** fire presses since the last read (so a quick tap inside one frame still counts) */
@@ -27,13 +38,14 @@ class InputManager {
   private navListeners: ((d: NavDir) => void)[] = [];
   private padNavPrev = new Map<string, Record<string, boolean>>();
   private padRepeat = new Map<string, { dir: string; next: number }>();
-  lastDevice: 'keyboard' | 'pad' | 'touch' | 'mouse' = 'keyboard';
+  lastDevice: 'keyboard' | 'pad' | 'touch' | 'mouse' = 'mouse';
   onDeviceChange: () => void = () => {};
   /** true while gameplay runs (keyboard arrows control players instead of menus) */
   gameplay = false;
 
   init() {
-    window.addEventListener('keydown', (e) => {
+    window.addEventListener('keydown', (ev) => {
+      const e = { code: codeOf(ev), key: ev.key, ctrlKey: ev.ctrlKey, preventDefault: () => ev.preventDefault() } as unknown as KeyboardEvent;
       if (e.code === 'F11' || e.code === 'F12' || (e.ctrlKey && e.code !== 'ControlRight')) return;
       const first = !this.keys.has(e.code);
       this.keys.add(e.code);
@@ -45,7 +57,7 @@ class InputManager {
         if (first || (!this.gameplay && nav !== 'pause' && nav !== 'back')) this.emit(nav);
       } else if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     });
-    window.addEventListener('keyup', (e) => { this.keys.delete(e.code); });
+    window.addEventListener('keyup', (e) => { this.keys.delete(codeOf(e)); });
     window.addEventListener('blur', () => this.keys.clear());
     window.addEventListener('pointerdown', (e) => this.setDevice(e.pointerType === 'touch' ? 'touch' : 'mouse'), { capture: true });
     // native Android gamepads (see MainActivity.java)

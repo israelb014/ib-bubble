@@ -1,0 +1,287 @@
+{
+ "note": "Player walk frames face RIGHT (flip for left). shoot and climb are seen from behind; climb frames include a ladder piece behind the kid. harpoon_rope and ladder repeat vertically; platforms stretch horizontally. world index matches src/levels/worldN.json (0=city..4=lava). floorY = approximate fraction of image height where the walkable floor top is; verify by screenshot.",
+ "sprites": {
+  "bubble_blue": {
+   "file": "sprites/bubble_blue.png",
+   "w": 83,
+   "h": 84
+  },
+  "bubble_green": {
+   "file": "sprites/bubble_green.png",
+   "w": 84,
+   "h": 84
+  },
+  "bubble_orange": {
+   "file": "sprites/bubble_orange.png",
+   "w": 84,
+   "h": 84
+  },
+  "bubble_pink": {
+   "file": "sprites/bubble_pink.png",
+   "w": 83,
+   "h": 83
+  },
+  "bubble_purple": {
+   "file": "sprites/bubble_purple.png",
+   "w": 83,
+   "h": 83
+  },
+  "bubble_red": {
+   "file": "sprites/bubble_red.png",
+   "w": 84,
+   "h": 84
+  },
+  "bubble_teal": {
+   "file": "sprites/bubble_teal.png",
+   "w": 84,
+   "h": 84
+  },
+  "bubble_yellow": {
+   "file": "sprites/bubble_yellow.png",
+   "w": 84,
+   "h": 84
+  },
+  "capsule_double": {
+   "file": "sprites/capsule_double.png",
+   "w": 84,
+   "h": 84
+  },
+  "capsule_freeze": {
+   "file": "sprites/capsule_freeze.png",
+   "w": 84,
+   "h": 85
+  },
+  "capsule_laser": {
+   "file": "sprites/capsule_laser.png",
+   "w": 82,
+   "h": 83
+  },
+  "capsule_life": {
+   "file": "sprites/capsule_life.png",
+   "w": 84,
+   "h": 84
+  },
+  "capsule_shield": {
+   "file": "sprites/capsule_shield.png",
+   "w": 85,
+   "h": 84
+  },
+  "capsule_slow": {
+   "file": "sprites/capsule_slow.png",
+   "w": 84,
+   "h": 84
+  },
+  "capsule_sticky": {
+   "file": "sprites/capsule_sticky.png",
+   "w": 85,
+   "h": 84
+  },
+  "capsule_time": {
+   "file": "sprites/capsule_time.png",
+   "w": 83,
+   "h": 84
+  },
+  "coin": {
+   "file": "sprites/coin.png",
+   "w": 69,
+   "h": 70
+  },
+  "fx_pop": {
+   "file": "sprites/fx_pop.png",
+   "w": 97,
+   "h": 86
+  },
+  "fx_sparkle": {
+   "file": "sprites/fx_sparkle.png",
+   "w": 65,
+   "h": 67
+  },
+  "harpoon_head": {
+   "file": "sprites/harpoon_head.png",
+   "w": 53,
+   "h": 88
+  },
+  "harpoon_rope": {
+   "file": "sprites/harpoon_rope.png",
+   "w": 31,
+   "h": 87
+  },
+  "heart": {
+   "file": "sprites/heart.png",
+   "w": 73,
+   "h": 62
+  },
+  "ladder": {
+   "file": "sprites/ladder.png",
+   "w": 72,
+   "h": 163
+  },
+  "laser_bolt": {
+   "file": "sprites/laser_bolt.png",
+   "w": 43,
+   "h": 89
+  },
+  "platform_city": {
+   "file": "sprites/platform_city.png",
+   "w": 168,
+   "h": 75
+  },
+  "platform_city_break": {
+   "file": "sprites/platform_city_break.png",
+   "w": 168,
+   "h": 74
+  },
+  "platform_desert": {
+   "file": "sprites/platform_desert.png",
+   "w": 167,
+   "h": 77
+  },
+  "platform_desert_break": {
+   "file": "sprites/platform_desert_break.png",
+   "w": 166,
+   "h": 77
+  },
+  "platform_forest": {
+   "file": "sprites/platform_forest.png",
+   "w": 167,
+   "h": 75
+  },
+  "platform_forest_break": {
+   "file": "sprites/platform_forest_break.png",
+   "w": 167,
+   "h": 75
+  },
+  "platform_ice": {
+   "file": "sprites/platform_ice.png",
+   "w": 168,
+   "h": 76
+  },
+  "platform_ice_break": {
+   "file": "sprites/platform_ice_break.png",
+   "w": 168,
+   "h": 75
+  },
+  "platform_lava": {
+   "file": "sprites/platform_lava.png",
+   "w": 165,
+   "h": 76
+  },
+  "platform_lava_break": {
+   "file": "sprites/platform_lava_break.png",
+   "w": 165,
+   "h": 77
+  },
+  "player1_climb": {
+   "file": "sprites/player1_climb.png",
+   "w": 78,
+   "h": 119
+  },
+  "player1_hit": {
+   "file": "sprites/player1_hit.png",
+   "w": 130,
+   "h": 106
+  },
+  "player1_idle": {
+   "file": "sprites/player1_idle.png",
+   "w": 95,
+   "h": 115
+  },
+  "player1_shoot": {
+   "file": "sprites/player1_shoot.png",
+   "w": 91,
+   "h": 125
+  },
+  "player1_walk_a": {
+   "file": "sprites/player1_walk_a.png",
+   "w": 72,
+   "h": 108
+  },
+  "player1_walk_b": {
+   "file": "sprites/player1_walk_b.png",
+   "w": 80,
+   "h": 109
+  },
+  "player1_win": {
+   "file": "sprites/player1_win.png",
+   "w": 102,
+   "h": 117
+  },
+  "player2_climb": {
+   "file": "sprites/player2_climb.png",
+   "w": 78,
+   "h": 119
+  },
+  "player2_hit": {
+   "file": "sprites/player2_hit.png",
+   "w": 130,
+   "h": 106
+  },
+  "player2_idle": {
+   "file": "sprites/player2_idle.png",
+   "w": 93,
+   "h": 108
+  },
+  "player2_shoot": {
+   "file": "sprites/player2_shoot.png",
+   "w": 90,
+   "h": 125
+  },
+  "player2_walk_a": {
+   "file": "sprites/player2_walk_a.png",
+   "w": 73,
+   "h": 109
+  },
+  "player2_walk_b": {
+   "file": "sprites/player2_walk_b.png",
+   "w": 81,
+   "h": 109
+  },
+  "player2_win": {
+   "file": "sprites/player2_win.png",
+   "w": 103,
+   "h": 116
+  },
+  "shield_bubble": {
+   "file": "sprites/shield_bubble.png",
+   "w": 89,
+   "h": 89
+  }
+ },
+ "backgrounds": {
+  "bg_city": {
+   "file": "backgrounds/bg_city.jpg",
+   "world": 0,
+   "w": 1344,
+   "h": 756,
+   "floorY": 0.79
+  },
+  "bg_desert": {
+   "file": "backgrounds/bg_desert.jpg",
+   "world": 1,
+   "w": 1344,
+   "h": 756,
+   "floorY": 0.8
+  },
+  "bg_forest": {
+   "file": "backgrounds/bg_forest.jpg",
+   "world": 2,
+   "w": 1344,
+   "h": 756,
+   "floorY": 0.8
+  },
+  "bg_ice": {
+   "file": "backgrounds/bg_ice.jpg",
+   "world": 3,
+   "w": 1344,
+   "h": 756,
+   "floorY": 0.77
+  },
+  "bg_lava": {
+   "file": "backgrounds/bg_lava.jpg",
+   "world": 4,
+   "w": 1344,
+   "h": 756,
+   "floorY": 0.77
+  }
+ }
+}

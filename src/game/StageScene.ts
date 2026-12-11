@@ -14,8 +14,7 @@ import { closeLevel, isNewRecord, shownHigh } from '../sim/score';
 import { Bot } from '../sim/bot';
 import { blockTexture, ladderTexture, platformTexture } from './draw';
 import { hooks, type HudState, type RunConfig } from './hooks';
-import { MASCOT_SCALE, buildFrame, loadWorld } from './textures';
-import { computeLayout, type Layout } from '../layout';
+import { MASCOT_SCALE, freeWorlds, loadWorld } from './textures';
 
 type State = 'menu' | 'loading' | 'ready' | 'play' | 'dying' | 'clear' | 'over' | 'paused';
 
@@ -37,12 +36,6 @@ export class StageScene extends Phaser.Scene {
   bgWorld = -1;
   private layers: Record<string, Phaser.GameObjects.Image | undefined> = {};
   private clouds: { img: Phaser.GameObjects.Image; vx: number; base: number }[] = [];
-  private frameImg?: Phaser.GameObjects.Image;
-  private frameKey = '';
-  private frameSig = '';
-  private frameTimer?: number;
-  /** current stage layout (virtual units) */
-  L: Layout = computeLayout(1280, 720, { l: 0, r: 0, t: 0, b: 0 }, { touch: false, size: 1 });
   /** gameplay actors fade out behind result screens */
   private actorsAlpha = 1;
   private actorsTarget = 1;
@@ -75,6 +68,19 @@ export class StageScene extends Phaser.Scene {
   private flash?: Phaser.GameObjects.Rectangle;
   private freezeTint?: Phaser.GameObjects.Rectangle;
   private loadToken = 0;
+  /** bumps on every menu / level load: a load that finishes after a newer one started is dropped */
+  private gen = 0;
+  /** the app was hidden while a level loaded: pause as soon as it is ready */
+  private pauseWhenReady = false;
+  private worldFades: { img: Phaser.GameObjects.Image; to: number; tw: Phaser.Tweens.Tween }[] = [];
+  /** Jump every backdrop crossfade to its end (tweens may not even have started if the app was hidden). */
+  private finishWorldFades() {
+    for (const f of this.worldFades.splice(0)) {
+      f.tw.remove();
+      if (!f.img.scene) continue; // already destroyed
+      if (f.to === 0) f.img.destroy(); else f.img.setAlpha(f.to);
+    }
+  }
   private lowTimeWarned = false;
   private quality: 'high' | 'medium' | 'low' = 'high';
   /** automated checks: ?bot=1 lets the autoplayer drive (god mode) */
@@ -94,7 +100,6 @@ export class StageScene extends Phaser.Scene {
     cam.centerOn(640, 360);
     cam.setBackgroundColor('#0b1030');
     this.flash = this.add.rectangle(640, 360, 1280, 720, 0xffffff, 0).setDepth(90);
-    this.applyLayout(this.L);
     this.freezeTint = this.add.rectangle(FIELD_X + FIELD_W / 2, FIELD_Y + FIELD_H / 2, FIELD_W, FIELD_H, 0x9fe8ff, 0).setDepth(35);
     this.sparkEmitter = this.add.particles(0, 0, 'spark', {
       emitting: false, lifespan: { min: 300, max: 600 }, speed: { min: 120, max: 380 }, scale: { start: 0.7, end: 0 },
@@ -108,18 +113,23 @@ export class StageScene extends Phaser.Scene {
     }
     this.game.events.on('blur', () => this.autoPause());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.autoPause(); });
+    const fresh = () => { if (!document.hidden) this.pauseWhenReady = false; };
+    window.addEventListener('pointerdown', fresh, true);
+    window.addEventListener('keydown', fresh, true);
     this.readyResolve();
   }
 
-  private autoPause() {
-    if (this.state === 'play' || this.state === 'ready') hooks.requestPause();
+  autoPause() {
+    if (this.state === 'play' || this.state === 'ready' || this.state === 'dying') hooks.requestPause();
+    // hidden on a results screen / during a level load: the next level must not start running unseen
+    else if (this.state === 'loading' || this.state === 'clear' || this.state === 'over') this.pauseWhenReady = true;
   }
 
   // ---------------- world backdrop ----------------
   async setWorld(w: number) {
     if (w === this.bgWorld && this.layers.sky) return;
     const token = ++this.loadToken;
-    await loadWorld(this.textures, w, this.res, [0]);
+    await loadWorld(this.textures, w, this.res);
     if (token !== this.loadToken) return;
     const old = Object.values(this.layers);
     this.bgWorld = w;
@@ -131,13 +141,16 @@ export class StageScene extends Phaser.Scene {
       L[k] = this.add.image(640, 360, key).setDisplaySize(BG_W, 720).setDepth(depth[k]).setAlpha(0);
       if (k === 'glow') L[k]!.setBlendMode(Phaser.BlendModes.ADD);
     }
-    for (const img of Object.values(L)) this.tweens.add({ targets: img, alpha: 1, duration: 350 });
-    for (const img of old) if (img) this.tweens.add({ targets: img, alpha: 0, duration: 350, onComplete: () => img.destroy() });
+    if (this.state !== 'paused') { this.tweens.resumeAll(); this.time.timeScale = 1; }
+    L.frame = this.add.image(640, 360, `frame_${w}`).setDisplaySize(1280, 720).setDepth(40).setAlpha(0);
+    L.frame.setVisible(this.state !== 'menu');
+    for (const img of Object.values(L)) if (img) this.worldFades.push({ img, to: 1, tw: this.tweens.add({ targets: img, alpha: 1, duration: 350 }) });
+    // old layers fade out; their world's textures are freed only once nothing draws with them
+    const oldImgs = old.filter((i): i is Phaser.GameObjects.Image => !!i);
+    for (const img of oldImgs) this.worldFades.push({ img, to: 0, tw: this.tweens.add({ targets: img, alpha: 0, duration: 350, onComplete: () => img.destroy() }) });
+    this.time.delayedCall(450, () => { oldImgs.forEach((i) => i.destroy()); if (token === this.loadToken) freeWorlds(this.textures, [w, 0]); });
     this.layers = L;
-    this.coverBackdrop();
     this.makeClouds(w);
-    await this.rebuildFrame(true);
-    if (token !== this.loadToken) return;
     this.setupAmbient(w);
     this.emitters.forEach((e) => e.destroy());
     this.emitters = THEMES[w].balls.map((_, ci) => this.add.particles(0, 0, `pglow_${w}_${ci}`, {
@@ -148,53 +161,30 @@ export class StageScene extends Phaser.Scene {
     if (this.sim) { this.rebuildStatic(); for (const [, s] of this.ballSprites) s.destroy(); this.ballSprites.clear(); }
   }
 
-  // ---------------- layout ----------------
-  /** Fit the camera, frame and backdrop to a new stage layout. */
-  applyLayout(L: Layout) {
-    this.L = L;
-    const cam = this.cameras.main;
-    cam.setSize(this.scale.width, this.scale.height);
-    cam.setZoom(this.res);
-    cam.centerOn(L.W / 2 - L.ox, L.H / 2 - L.oy);
-    this.flash?.setPosition(L.W / 2 - L.ox, L.H / 2 - L.oy).setSize(L.W + 40, L.H + 40);
-    this.flash?.setOrigin(0.5);
-    this.coverBackdrop();
-    window.clearTimeout(this.frameTimer);
-    this.frameTimer = window.setTimeout(() => void this.rebuildFrame(false), 120);
-  }
-
-  /** Stage bounds in world coordinates. */
-  bounds() { const L = this.L; return { x: -L.ox, y: -L.oy, w: L.W, h: L.H }; }
-
-  /** In menus (no frame) the parallax layers are scaled up to cover the whole stage. */
-  private coverBackdrop() {
-    const b = this.bounds();
-    const k = this.state === 'menu' ? Math.max(1, (b.w + 100) / BG_W, (b.h + 10) / 720) : 1;
-    for (const key of ['sky', 'far', 'mid', 'glow'] as const) {
-      const img = this.layers[key];
-      if (img) { img.setDisplaySize(BG_W * k, 720 * k); img.y = k > 1 ? b.y + b.h / 2 : 360; }
+  /** Automated checks: things that would make the picture wrong or black even though the loop runs. */
+  visualHealth() {
+    const bad: string[] = [];
+    const playing = ['ready', 'play', 'dying'].includes(this.state);
+    for (const k of ['sky', 'far', 'mid'] as const) {
+      const img = this.layers[k];
+      if (!img) { if (k === 'sky') bad.push('no sky layer'); continue; }
+      if (!img.active || !img.visible) bad.push(`${k} layer hidden`);
+      else if (img.alpha < 0.99) bad.push(`${k} layer alpha ${img.alpha.toFixed(2)}`);
+      if (!this.textures.exists(img.texture.key) || img.texture.key === '__MISSING') bad.push(`${k} texture missing`);
     }
+    if (playing && !this.layers.frame?.visible) bad.push('frame hidden during play');
+    if (playing && this.layers.frame && this.layers.frame.alpha < 0.99) bad.push(`frame alpha ${this.layers.frame.alpha.toFixed(2)}`);
+    if (this.state !== 'paused' && this.tweens.paused) bad.push('tweens frozen');
+    if (this.state !== 'paused' && this.time.timeScale === 0) bad.push('timers frozen');
+    if ((this.flash?.alpha ?? 0) > 0.05 && this.state !== 'clear') bad.push(`flash stuck at ${this.flash!.alpha.toFixed(2)}`);
+    if (playing && this.actorsAlpha < 0.99) bad.push('actors faded during play');
+    return bad;
   }
 
-  private async rebuildFrame(force: boolean) {
-    const L = this.L, w = this.bgWorld;
-    if (w < 0) return;
-    const sig = `${w}:${Math.ceil(L.W)}x${Math.ceil(L.H)}@${L.ox.toFixed(1)},${L.oy.toFixed(1)}`;
-    if (!force && sig === this.frameSig) return;
-    if (sig === this.frameSig && this.frameImg) return;
-    this.frameSig = sig;
-    const key = await buildFrame(this.textures, w, L.W, L.H, L.ox, L.oy, this.res);
-    if (sig !== this.frameSig) { this.textures.remove(key); return; }
-    const oldKey = this.frameKey;
-    if (!this.frameImg) this.frameImg = this.add.image(0, 0, key).setOrigin(0, 0).setDepth(40);
-    else this.frameImg.setTexture(key);
-    this.frameImg.setPosition(-L.ox, -L.oy).setDisplaySize(Math.ceil(L.W), Math.ceil(L.H));
-    this.frameImg.setVisible(this.state !== 'menu');
-    this.frameKey = key;
-    if (oldKey && this.textures.exists(oldKey)) this.textures.remove(oldKey);
-  }
+  /** Stage bounds in world coordinates (fixed 16:9 stage). */
+  bounds() { return { x: 0, y: 0, w: 1280, h: 720 }; }
 
-  private showFrame(on: boolean) { this.frameImg?.setVisible(on); }
+  private showFrame(on: boolean) { this.layers.frame?.setVisible(on); }
 
   private makeClouds(w: number) {
     this.clouds.forEach((c) => c.img.destroy());
@@ -234,12 +224,14 @@ export class StageScene extends Phaser.Scene {
 
   // ---------------- menu backdrop ----------------
   async showMenu(world = 0) {
+    const g = ++this.gen;
     this.endRunVisuals();
     this.state = 'menu';
+    this.pauseWhenReady = false;
     input.gameplay = false;
     await this.setWorld(world);
+    if (g !== this.gen) return;
     this.showFrame(false);
-    this.coverBackdrop();
     if (this.menuBubbles.length === 0) {
       const t = THEMES[0];
       for (let i = 0; i < 9; i++) {
@@ -269,11 +261,14 @@ export class StageScene extends Phaser.Scene {
     run.level = id;
     run.startLives = [...run.lives]; run.startScores = [...run.scores];
     run.lifeLost = false; run.popped = 0;
+    const g = ++this.gen;
+    this.endRunVisuals();
     this.state = 'loading';
     input.gameplay = true;
     const w = worldOf(id);
     await this.setWorld(w);
-    this.showFrame(true); this.coverBackdrop(); this.fadeActors(true);
+    if (g !== this.gen || this.run !== run) return;
+    this.showFrame(true); this.fadeActors(true);
     playMusic(w);
     input.clearTaps();
     this.buildSim();
@@ -281,10 +276,14 @@ export class StageScene extends Phaser.Scene {
   }
 
   private async loadEndless() {
+    const g = ++this.gen;
+    const run = this.run;
+    this.endRunVisuals();
     this.state = 'loading';
     input.gameplay = true;
     await this.setWorld(0);
-    this.showFrame(true); this.coverBackdrop(); this.fadeActors(true);
+    if (g !== this.gen || this.run !== run) return;
+    this.showFrame(true); this.fadeActors(true);
     playMusic(0);
     input.clearTaps();
     this.buildSim();
@@ -357,7 +356,11 @@ export class StageScene extends Phaser.Scene {
     this.ladderSprites.forEach((s) => s.destroy()); this.ladderSprites = [];
     this.sim = null; this.endless = null;
     this.freezeTint?.setAlpha(0);
+    this.flash?.setAlpha(0);
+    // leaving a paused run: tweens and timers must run again, or every fade-in after this stays at alpha 0
     this.time.timeScale = 1;
+    this.tweens.resumeAll();
+    this.textPool.forEach((t) => { this.tweens.killTweensOf(t); t.setVisible(false); });
     duckMusic(false);
   }
 
@@ -390,6 +393,8 @@ export class StageScene extends Phaser.Scene {
     this.prevState = this.state;
     this.state = 'paused';
     this.time.timeScale = 0;
+    // a world crossfade still running must finish first, or the backdrop freezes half-faded (dark) behind the pause menu
+    this.finishWorldFades();
     this.tweens.pauseAll();
     duckMusic(true);
   }
@@ -445,6 +450,7 @@ export class StageScene extends Phaser.Scene {
     if (this.slowmo > 0) { this.slowmo -= dt; this.timeScale = this.slowmo > 0 ? 0.22 : 1; }
 
     if (this.state === 'ready') {
+      if (this.pauseWhenReady) { this.pauseWhenReady = false; hooks.requestPause(); if (this.state !== 'ready') return; }
       if (this.stateT > 1.3) this.state = 'play';
       // players may already walk around
       this.stepSim(dt, true);

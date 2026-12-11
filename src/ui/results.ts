@@ -147,6 +147,6 @@ export function nameEntry(board: Board, score: number, reached: number) {
     } else if (e.key === 'Backspace') { del(); e.preventDefault(); e.stopPropagation(); }
   };
   window.addEventListener('keydown', onKey, true);
-  const m = modal(card, { focus: firstKey, onBack: () => del() });
+  const m = modal(card, { focus: firstKey, onBack: () => (name ? del() : done()) }); // back erases, then saves (never stuck)
   setTimeout(() => firstKey && setFocus(firstKey, false), 60);
 }

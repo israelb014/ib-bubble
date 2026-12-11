@@ -9,7 +9,7 @@ import type { HudState } from '../game/hooks';
 import { $ui, fmt, h, svgEl } from './core';
 import { TouchControls } from '../input/touch';
 import { vibrate } from '../platform/haptics';
-import { getLayout, onLayout, setTouchSpace } from './stageLayout';
+import { getLayout, onLayout } from './stageLayout';
 import { POWER_NAMES, type PowerType } from '../sim/constants';
 
 const RING_R = 34;
@@ -196,6 +196,7 @@ export function mountHud(players: number, mode: 'campaign' | 'endless', onPause:
 
   $hud().append(root);
   hudPlayers = players;
+  controls().setVisible(true);
   refreshTouch();
   maybeTip();
 }
@@ -257,14 +258,12 @@ export function refreshTouch() {
   const st = app.save.data.settings;
   input.autoFire = want && st.autoFire;
   if (want) {
-    setTouchSpace(true);
     // re-render only when something changed (a remount would drop fingers already down)
     const sig = JSON.stringify([getLayout(), st.touchMode, st.touchMode2, st.touchSize, st.touchOpacity, st.swapSides, hudPlayers]);
     if (!c.active || sig !== mountedSig) { c.mount(getLayout(), st, hudPlayers); mountedSig = sig; }
   } else {
     mountedSig = '';
     c.unmount();
-    setTouchSpace(false);
   }
 }
 

@@ -34,8 +34,23 @@ export function setVolumes(music: number, sfx: number) {
 
 export function suspendAudio(s: boolean) {
   if (!ctx) return;
-  if (s) void ctx.suspend(); else void ctx.resume();
+  if (s) void ctx.suspend().catch(() => {}); else void ctx.resume().catch(() => {});
 }
+
+/** App lifecycle: silence while hidden (home, lock, call), resume when back. */
+let hiddenNow = false;
+export function appHidden(hidden: boolean) {
+  hiddenNow = hidden;
+  if (!ctx) return;
+  if (hidden) { if (ctx.state === 'running') void ctx.suspend().catch(() => {}); }
+  else if (ctx.state !== 'running') void ctx.resume().catch(() => {});
+}
+/** After an interruption (call, other app took audio) the context may stay suspended until a gesture. */
+export function kickAudio() {
+  if (!ctx || hiddenNow || document.hidden) return;
+  if (ctx.state !== 'running') void ctx.resume().catch(() => {});
+}
+export const audioState = () => ctx?.state ?? 'none';
 
 // ---------- building blocks ----------
 function tone(type: OscillatorType, f0: number, f1: number, t: number, dur: number, vol: number, bus: AudioNode, attack = 0.005, filter?: number) {

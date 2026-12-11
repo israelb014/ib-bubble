@@ -1,6 +1,6 @@
 {
   "name": "ib-bubble",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "IB Bubble - משחק ארקייד של פיצוץ בועות",
   "author": "IB Fix",
   "license": "MIT",
@@ -17,6 +17,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4318",
     "test": "vitest run",
+    "test:walk": "node scripts/walk.mjs http://localhost:4319/ shots/walk 2340x1080",
+    "test:emu": "node scripts/emu-walk.mjs shots/emu-walk",
     "electron:dev": "electron .",
     "cap:sync": "cap sync android",
     "dist:win": "electron-builder --win --publish never",

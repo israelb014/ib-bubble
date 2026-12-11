@@ -2,15 +2,22 @@ package com.ibfix.ibbubble;
 
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.InputDevice;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.webkit.RenderProcessGoneDetail;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.WindowManager;
 import android.webkit.WebView;
+import androidx.core.graphics.Insets;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
 import java.util.HashMap;
 import java.util.Locale;
 
@@ -36,19 +43,71 @@ public class MainActivity extends BridgeActivity {
         wv.setFocusable(true);
         wv.setFocusableInTouchMode(true);
         wv.requestFocus();
+        getBridge().addWebViewListener(new WebViewListener() {
+            @Override
+            public void onPageLoaded(WebView webView) { sendInsetsSoon(); }
+
+            /** Low memory can kill the WebView renderer: start fresh instead of crashing / showing a blank page. */
+            @Override
+            public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
+                ViewGroup parent = (ViewGroup) webView.getParent();
+                if (parent != null) parent.removeView(webView);
+                new Handler(Looper.getMainLooper()).post(() -> recreate());
+                return true;
+            }
+        });
         immersive();
+    }
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+
+    private void sendInsetsSoon() {
+        ui.postDelayed(this::sendInsets, 300);
+        ui.postDelayed(this::sendInsets, 1200);
+    }
+
+    /** Display cutout (camera hole) insets, in CSS px, so touch controls stay clear of it. */
+    private void sendInsets() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+        WindowInsets raw = getWindow().getDecorView().getRootWindowInsets();
+        if (raw == null) return;
+        Insets c = WindowInsetsCompat.toWindowInsetsCompat(raw).getInsets(WindowInsetsCompat.Type.displayCutout());
+        float d = getResources().getDisplayMetrics().density;
+        // the cutout itself (a small camera hole): controls can use the rest of that screen edge
+        StringBuilder rects = new StringBuilder("[");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && raw.getDisplayCutout() != null) {
+            for (android.graphics.Rect r : raw.getDisplayCutout().getBoundingRects()) {
+                if (rects.length() > 1) rects.append(',');
+                rects.append(String.format(Locale.US, "{x:%.1f,y:%.1f,w:%.1f,h:%.1f}", r.left / d, r.top / d, r.width() / d, r.height() / d));
+            }
+        }
+        rects.append(']');
+        send2(String.format(Locale.US, "window.__ibInsets={l:%.1f,r:%.1f,t:%.1f,b:%.1f};window.__ibCutouts=%s;window.dispatchEvent(new Event('resize'))",
+            c.left / d, c.right / d, c.top / d, c.bottom / d, rects));
+    }
+
+    private void send2(String js) {
+        WebView wv = getBridge() == null ? null : getBridge().getWebView();
+        if (wv != null) wv.evaluateJavascript(js, null);
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) immersive();
+        if (hasFocus) { immersive(); sendInsetsSoon(); }
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        sendInsetsSoon();
     }
 
     @Override
     public void onResume() {
         super.onResume();
         immersive();
+        sendInsetsSoon();
     }
 
     private void immersive() {

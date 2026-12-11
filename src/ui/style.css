@@ -22,11 +22,12 @@
 html, body { margin: 0; height: 100%; background: #05060f; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 body { font-family: 'Rubik', system-ui, sans-serif; color: var(--txt); }
 
-#stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden; background: #0b1030; }
+#stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden; }
 #game { position: absolute; inset: 0; }
-#game canvas { display: block; width: 100% !important; height: 100% !important; }
-#touch { position: absolute; inset: 0; pointer-events: none; touch-action: none; }
-#touch.on { pointer-events: auto; }
+#game canvas { display: block; width: 1280px !important; height: 720px !important; }
+#touch { position: fixed; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; pointer-events: none; touch-action: none; direction: ltr; z-index: 5; }
+/* controls never take taps meant for a menu, and hide behind transitions */
+body.modal-open #touch, body.veil-on #touch { visibility: hidden; }
 #hudlayer { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; pointer-events: none; direction: rtl; }
 #hudlayer > * { pointer-events: none; }
 #hudlayer .clickable { pointer-events: auto; }
@@ -39,7 +40,7 @@ body { font-family: 'Rubik', system-ui, sans-serif; color: var(--txt); }
 .screen.out { animation: screenOut 0.25s ease-in both; pointer-events: none; }
 @keyframes screenIn { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: none; } }
 @keyframes screenOut { to { opacity: 0; transform: scale(0.97); } }
-.modal-back { position: absolute; inset: -400px; background: rgba(6, 6, 24, 0.55); animation: fadeIn 0.25s both; }
+.modal-back { position: absolute; inset: 0; background: rgba(6, 6, 24, 0.55); animation: fadeIn 0.25s both; }
 /* result screens: the whole game behind is dimmed and blurred evenly */
 .modal-back.results { background: rgba(8, 8, 30, 0.66); backdrop-filter: blur(8px) saturate(0.8); -webkit-backdrop-filter: blur(8px) saturate(0.8); animation: fadeIn 0.45s both; }
 .low .modal-back.results { background: rgba(8, 8, 30, 0.84); backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -49,6 +50,7 @@ body { font-family: 'Rubik', system-ui, sans-serif; color: var(--txt); }
 .low .modal-back { background: rgba(6, 6, 24, 0.75); }
 @keyframes fadeIn { from { opacity: 0; } }
 .veil { position: absolute; inset: 0; background: #05060f; pointer-events: none; opacity: 0; transition: opacity 0.3s; z-index: 50; }
+.veil.on { pointer-events: auto; }
 .veil.on { opacity: 1; }
 
 /* ---------- glass card ---------- */
@@ -283,14 +285,10 @@ table.scores tr.me td { background: linear-gradient(180deg, #ffd95a, #f5a312); c
 .setting.row2 { flex-direction: row; justify-content: space-between; align-items: center; }
 .tgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
 .tgrid .setting.row2:last-child { grid-column: 1 / span 2; }
-.tprev { position: relative; border-radius: 14px; overflow: hidden; background: linear-gradient(180deg, #2a2c48, #15162a); border: 3px solid rgba(0,0,0,0.25); align-self: center; }
+.tprev { position: relative; border-radius: 14px; overflow: hidden; background: #05060f; border: 3px solid rgba(0,0,0,0.25); align-self: center; }
 .tprev-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; direction: ltr; }
 .tprev-arena { position: absolute; width: 1280px; height: 720px; border-radius: 10px; background: linear-gradient(180deg, #3b4a8a, #24215a); border: 8px solid #585c78; display: flex; align-items: center; justify-content: center; }
 .tprev-arena span { font: 800 64px 'Rubik'; color: rgba(255,255,255,0.45); }
 .tprev .tc { --tc-op: 0.95; }
 .card.light .tab { color: #4a5470; background: rgba(40, 50, 90, 0.08); border-color: rgba(40, 50, 90, 0.18); text-shadow: none; }
 .card.light .tab.on { color: #4a2a00; background: linear-gradient(180deg, #ffd95a, #f5a312); border-color: #fff3c0; }
-#rotate { display: none; }
-@media (orientation: portrait) and (pointer: coarse) {
-  #rotate { display: flex; position: fixed; inset: 0; z-index: 100; background: #0b1030; color: #ffd84a; align-items: center; justify-content: center; font: 900 7vw 'Rubik', sans-serif; text-align: center; direction: rtl; }
-}

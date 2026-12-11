@@ -3,7 +3,7 @@ import { icon } from '../art/icons';
 import { POWER_COLORS } from '../art/props';
 import { app } from '../app';
 import { isTouchDevice, platform, VERSION } from '../platform/platform';
-import { computeLayout, readInsets } from '../layout';
+import { computeLayout, readCutouts, readInsets } from '../layout';
 import { TouchControls, planControls, renderPlan } from '../input/touch';
 import { input } from '../input/input';
 import type { Board, TouchMode } from '../save';
@@ -139,11 +139,11 @@ function touchPanel(apply: () => void) {
     // the real screen when it is a phone / tablet, otherwise a typical 19.5:9 phone
     const touchScreen = isTouchDevice();
     const vw = touchScreen ? window.innerWidth : 2340, vh = touchScreen ? window.innerHeight : 1080;
-    const L = computeLayout(vw, vh, touchScreen ? readInsets() : { l: 0, r: 0, t: 0, b: 0 }, { touch: true, size: s.touchSize });
+    const L = computeLayout(vw, vh, touchScreen ? readInsets() : { l: 0, r: 0, t: 0, b: 0 }, touchScreen ? readCutouts() : undefined);
     const k = Math.min(500 / L.W, 250 / L.H);
     stageBox.innerHTML = '';
     Object.assign(stageBox.style, { width: `${L.W}px`, height: `${L.H}px`, transform: `scale(${k})` });
-    previewBox.style.width = `${L.W * k}px`; previewBox.style.height = `${L.H * k}px`;
+    previewBox.style.width = `${L.W * k + 6}px`; previewBox.style.height = `${L.H * k + 6}px`;
     stageBox.append(h('div', { class: 'tprev-arena', style: { left: `${L.ox}px`, top: `${L.oy}px` } }, h('span', null, 'זירת המשחק')));
     const ctlBox = h('div', { style: { position: 'absolute', inset: '0' } });
     stageBox.append(ctlBox);

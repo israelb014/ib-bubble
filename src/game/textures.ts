@@ -47,7 +47,7 @@ export async function loadCommon(tm: Phaser.Textures.TextureManager, res: number
 const loadedWorlds = new Set<number>();
 
 /** Balls, rope, floor, frame and parallax layers of one world. Other worlds' big layers are freed. */
-export async function loadWorld(tm: Phaser.Textures.TextureManager, w: number, res: number, keep: number[] = []) {
+export async function loadWorld(tm: Phaser.Textures.TextureManager, w: number, res: number) {
   const t = THEMES[w];
   const jobs: Promise<void>[] = [];
   t.balls.forEach((c, ci) => {
@@ -62,6 +62,7 @@ export async function loadWorld(tm: Phaser.Textures.TextureManager, w: number, r
   t.balls.forEach((c, ci) => jobs.push(svgTexture(tm, `pglow_${w}_${ci}`, glowSVG(c.base), 32, 32, res)));
   jobs.push(svgTexture(tm, `floor_${w}`, floorSVG(w), 1200, 28, Math.min(res, 1.5)));
   const bgRes = Math.min(res, 1.25);
+  jobs.push(svgTexture(tm, `frame_${w}`, frameSVG(w, 1280, 720, 0, 0), 1280, 720, bgRes));
   for (let i = 0; i < 3; i++) jobs.push(svgTexture(tm, `cloud_${w}_${i}`, cloudSVG(w, i), 360, 160, Math.min(res, 1)));
   const layers = WORLD_BG[w]();
   for (const k of ['sky', 'far', 'mid', 'glow'] as const) {
@@ -69,19 +70,15 @@ export async function loadWorld(tm: Phaser.Textures.TextureManager, w: number, r
   }
   await Promise.all(jobs);
   loadedWorlds.add(w);
-  // free big layers of worlds we no longer show
+}
+
+/** Free the big layers of every loaded world not in `keep` (call once nothing draws with them). */
+export function freeWorlds(tm: Phaser.Textures.TextureManager, keep: number[]) {
   for (const o of [...loadedWorlds]) {
-    if (o === w || keep.includes(o)) continue;
+    if (keep.includes(o)) continue;
     for (const k of ['sky', 'far', 'mid', 'glow']) if (tm.exists(`bg_${o}_${k}`)) tm.remove(`bg_${o}_${k}`);
+    if (tm.exists(`frame_${o}`)) tm.remove(`frame_${o}`);
     for (let i = 0; i < 3; i++) if (tm.exists(`cloud_${o}_${i}`)) tm.remove(`cloud_${o}_${i}`);
     loadedWorlds.delete(o);
   }
-}
-
-let frameSeq = 0;
-/** Frame + side art for the whole stage (W x H, arena at ox,oy). Returns the new texture key. */
-export async function buildFrame(tm: Phaser.Textures.TextureManager, w: number, W: number, H: number, ox: number, oy: number, res: number) {
-  const key = `frame_${w}_${++frameSeq}`;
-  await svgTexture(tm, key, frameSVG(w, W, H, ox, oy), Math.ceil(W), Math.ceil(H), Math.min(res, 1.25));
-  return key;
 }

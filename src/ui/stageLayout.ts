@@ -1,47 +1,23 @@
-// Applies the responsive layout to the DOM stage, the Phaser canvas and the scene.
-import { app } from '../app';
-import { computeLayout, readInsets, type Layout } from '../layout';
+// Letterboxes the fixed 1280x720 stage into the window (as in 1.0.0) and sizes the full-window
+// touch layer, which shares the stage's scale so controls can sit in the side bars.
+import { computeLayout, readCutouts, readInsets, type Layout } from '../layout';
 
 let current: Layout | null = null;
-let touchSpace = false;
+let sig = '';
 const listeners: ((L: Layout) => void)[] = [];
 
-export const getLayout = () => current!;
+export const getLayout = () => current ?? relayout();
 export function onLayout(fn: (L: Layout) => void) { listeners.push(fn); }
 
-/** Reserve room for the touch controls (during gameplay with touch controls on). */
-export function setTouchSpace(on: boolean) {
-  if (on === touchSpace) return;
-  touchSpace = on;
-  relayout();
-}
-
-export function relayout() {
+export function relayout(): Layout {
   const vw = window.innerWidth, vh = window.innerHeight;
-  const size = app.save?.data.settings.touchSize ?? 1;
-  const L = computeLayout(vw, vh, readInsets(), { touch: touchSpace, size });
+  const L = computeLayout(vw, vh, readInsets(), readCutouts());
   current = L;
-  const stage = document.getElementById('stage')!;
-  stage.style.width = `${L.W}px`;
-  stage.style.height = `${L.H}px`;
-  stage.style.transform = `scale(${L.s})`;
-  const hud = document.getElementById('hudlayer');
-  if (hud) { hud.style.left = `${L.ox}px`; hud.style.top = `${L.oy}px`; }
-  const ui = document.getElementById('ui');
-  if (ui) Object.assign(ui.style, { left: `${L.safe.x}px`, top: `${L.safe.y}px`, width: `${L.safe.w}px`, height: `${L.safe.h}px`, right: 'auto', bottom: 'auto' });
-  document.documentElement.style.setProperty('--stage-h', `${L.safe.h}px`);
-  document.documentElement.style.setProperty('--stage-w', `${L.safe.w}px`);
-  if (app.game) {
-    const r = app.res;
-    app.game.scale.resize(Math.round(L.W * r), Math.round(L.H * r));
-    app.stage?.applyLayout(L);
-  }
-  for (const f of listeners) f(L);
+  const stage = document.getElementById('stage');
+  if (stage) stage.style.transform = `translate(${(vw - 1280 * L.s) / 2}px, ${(vh - 720 * L.s) / 2}px) scale(${L.s})`;
+  const touch = document.getElementById('touch');
+  if (touch) Object.assign(touch.style, { width: `${L.W}px`, height: `${L.H}px`, transform: `scale(${L.s})` });
+  const nsig = JSON.stringify(L);
+  if (nsig !== sig) { sig = nsig; for (const f of listeners) f(L); }
   return L;
-}
-
-/** Physical-pixel scale used to pick the render resolution. */
-export function initialScale() {
-  const L = relayout();
-  return L.s;
 }

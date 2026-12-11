@@ -1,13 +1,13 @@
 // Navigation between screens and the glue between the UI and the stage.
 import { app } from '../app';
-import { initAudio, playMusic, setVolumes } from '../audio/audio';
+import { appHidden, initAudio, kickAudio, playMusic, setVolumes } from '../audio/audio';
 import { hooks } from '../game/hooks';
 import { input } from '../input/input';
 import { setVibration, vibrate } from '../platform/haptics';
 import { platform } from '../platform/platform';
 import { checkForUpdate, startUpdate } from '../platform/update';
 import type { Board } from '../save';
-import { closeTop, fadeVeil, h, hasModal, onDevice, show } from './core';
+import { cancelTransitions, closeTop, fadeVeil, h, hasModal, onDevice, show, transitions } from './core';
 import { banner, setHudVisible, hudUpdate, mountHud, pickupToast, refreshTouch, toast, touchLadder, unmountHud } from './hud';
 import { worldMap } from './map';
 import { relayout } from './stageLayout';
@@ -20,6 +20,9 @@ let lastMode: 'campaign' | 'endless' = 'campaign';
 let lastLevel = 1;
 let paused: { close: () => void } | null = null;
 let updateChecked = false;
+/** an update found while playing waits for the next menu (a dialog must never pop over gameplay) */
+let pendingUpdate: (() => void) | null = null;
+const inGame = () => !!app.stage.run && app.stage.state !== 'menu';
 
 export const flow = {
   boot() {
@@ -44,7 +47,15 @@ export const flow = {
     // Android back button
     const capApp = window.Capacitor?.Plugins?.App;
     capApp?.addListener?.('backButton', () => input.emit(input.gameplay ? 'pause' : 'back'));
-    capApp?.addListener?.('pause', () => flow.pause());
+    capApp?.addListener?.('pause', () => { appHidden(true); app.stage?.autoPause(); });
+    capApp?.addListener?.('resume', () => { appHidden(false); relayout(); });
+    document.addEventListener('visibilitychange', () => { appHidden(document.hidden); if (!document.hidden) relayout(); });
+    window.addEventListener('pagehide', () => appHidden(true));
+    window.addEventListener('pageshow', () => appHidden(document.hidden));
+    window.addEventListener('pointerdown', kickAudio, true);
+    window.addEventListener('keydown', kickAudio, true);
+    // a failed level / menu load never leaves a black screen: back to the menu
+    transitions.onError = () => { try { app.stage.run = null; flow.menu(); toast('משהו השתבש, חזרנו לתפריט'); } catch (e) { console.error(e); } };
     const q = new URLSearchParams(location.search);
     if (q.get('level')) { initAudio(); void flow.startCampaign((Number(q.get('players')) || 1) as 1 | 2, Number(q.get('level'))); return; }
     if (q.get('settings')) { initAudio(); flow.menu(); flow.settings(false); return; }
@@ -57,16 +68,35 @@ export const flow = {
     flow.menu();
     if (!updateChecked && platform() !== 'web') {
       updateChecked = true;
-      void checkForUpdate().then((u) => { if (u) updateDialog(u.version, u.size / 1048576, () => startUpdate(u)); });
+      void checkForUpdate().then((u) => {
+        if (!u) return;
+        pendingUpdate = () => updateDialog(u.version, u.size / 1048576, () => startUpdate(u));
+        flow.offerUpdate();
+      });
     }
   },
 
   menu() {
+    cancelTransitions();
     unmountHud();
     input.gameplay = false;
     paused = null;
-    void app.stage.showMenu(0);
+    void app.stage.showMenu(0).catch((e) => console.error('menu backdrop', e));
     mainMenu();
+    flow.offerUpdate();
+  },
+
+  /** Automated checks: pretend the update check found `version`. */
+  fakeUpdate(version: string) {
+    pendingUpdate = () => updateDialog(version, 3.7, async () => {});
+    flow.offerUpdate();
+  },
+
+  /** Show a found update now if nothing important is on screen, else at the next menu. */
+  offerUpdate() {
+    if (!pendingUpdate || inGame() || hasModal()) return;
+    const f = pendingUpdate; pendingUpdate = null;
+    f();
   },
 
   map(players: 1 | 2, pre?: number) {

@@ -1,6 +1,7 @@
 // Touch controls: floating joystick, buttons, screen zones and tilt. Multi-touch through pointer
-// events only (no click events, no delay). Controls are drawn outside the arena, in the space the
-// layout reserves for them (side columns or the strip under the arena).
+// events only (no click events, no delay). On screens wider than 16:9 the controls are drawn in the
+// black side bars beside the letterboxed arena (never over it); otherwise they overlay the arena's
+// bottom corners, as in 1.0.0.
 import type { Layout, Rect } from '../layout';
 import type { Settings } from '../save';
 
@@ -21,15 +22,12 @@ export interface ControlPlan {
 }
 
 /** Space for the controls of one side ('left' / 'right') of the stage. */
-export function sideArea(L: Layout, side: 'left' | 'right'): Rect {
+export function sideArea(L: Layout, side: 'left' | 'right', players = 1): Rect {
   if (L.mode === 'side') return side === 'left' ? L.left : L.right;
-  if (L.mode === 'bottom') {
-    const b = L.bottom;
-    return side === 'left' ? { x: b.x, y: b.y, w: b.w / 2, h: b.h } : { x: b.x + b.w / 2, y: b.y, w: b.w / 2, h: b.h };
-  }
-  // no reserved space (forced on with a keyboard layout): bottom corners over the frame
-  const w = 300, h = 230;
-  return side === 'left' ? { x: L.safe.x, y: L.safe.y + L.safe.h - h, w, h } : { x: L.safe.x + L.safe.w - w, y: L.safe.y + L.safe.h - h, w, h };
+  // no usable side bars: the arena's bottom corners (1P) or bottom halves (2P)
+  const a = L.arena;
+  const w = players === 2 ? a.w / 2 : Math.min(520, a.w / 2), h = players === 2 ? 200 : 240;
+  return side === 'left' ? { x: a.x, y: a.y + a.h - h, w, h } : { x: a.x + a.w - w, y: a.y + a.h - h, w, h };
 }
 
 const halfOf = (L: Layout, side: 'left' | 'right'): Rect => side === 'left' ? { x: 0, y: 0, w: L.W / 2, h: L.H } : { x: L.W / 2, y: 0, w: L.W / 2, h: L.H };
@@ -44,7 +42,7 @@ export function planControls(L: Layout, st: Settings, players: number): ControlP
     // player 1 (orange, HUD on the right) owns the right half, player 2 the left half
     for (const p of [0, 1]) {
       const side = p === 0 ? 'right' : 'left';
-      const a = sideArea(L, side);
+      const a = sideArea(L, side, 2);
       if (st.touchMode2 === 'joystick') {
         const half = halfOf(L, side);
         const outer = side === 'left' ? { ...half, w: half.w / 2 } : { ...half, x: half.x + half.w / 2, w: half.w / 2 };
@@ -92,23 +90,28 @@ export function planControls(L: Layout, st: Settings, players: number): ControlP
   const moveSide = st.swapSides ? 'right' : 'left';
   const fireSide = st.swapSides ? 'left' : 'right';
   const am = sideArea(L, moveSide), af = sideArea(L, fireSide);
+  // side bars can be narrow (19.5:9 phones): everything in a bar is scaled to fit its width
+  const fitR = (want: number, a: Rect) => (vertical ? Math.min(want, a.w / 2 - 6) : want);
+  const km = vertical ? Math.min(sz, (am.w - 8) / 216, am.h / 330) : sz;
+  const kv = vertical ? Math.min(sz, am.h / 330, af.h / 330) : sz; // vertical offsets fit short bars (next to a camera hole)
+  const fireR = fitR(vertical ? Math.min(76 * sz, af.h / 4.4) : 76 * sz, af);
   const fireAt = () => (vertical
-    ? { x: af.x + af.w / 2, y: af.y + af.h - 135 * sz }
+    ? { x: af.x + af.w / 2, y: af.y + af.h - Math.max(135 * kv, fireR + 24) }
     : { x: fireSide === 'right' ? af.x + af.w - 100 * sz : af.x + 100 * sz, y: af.y + af.h / 2 });
   const moveAt = () => (vertical
-    ? { x: am.x + am.w / 2, y: am.y + am.h - 205 * sz }
+    ? { x: am.x + am.w / 2, y: am.y + am.h - 205 * kv }
     : { x: moveSide === 'left' ? am.x + 180 * sz : am.x + am.w - 180 * sz, y: am.y + am.h / 2 });
 
   if (st.touchMode === 'buttons') {
     const f = fireAt();
-    plan.buttons.push({ player: 0, kind: 'fire', x: f.x, y: f.y, r: 76 * sz });
+    plan.buttons.push({ player: 0, kind: 'fire', x: f.x, y: f.y, r: fireR });
     if (vertical) {
       const m = moveAt();
       plan.buttons.push(
-        { player: 0, kind: 'left', x: m.x - 55 * sz, y: m.y, r: 52 * sz },
-        { player: 0, kind: 'right', x: m.x + 55 * sz, y: m.y, r: 52 * sz },
-        { player: 0, kind: 'up', x: m.x, y: m.y - 112 * sz, r: 50 * sz, ladderOnly: true },
-        { player: 0, kind: 'down', x: m.x, y: m.y + 112 * sz, r: 50 * sz, ladderOnly: true },
+        { player: 0, kind: 'left', x: m.x - 55 * km, y: m.y, r: 52 * km },
+        { player: 0, kind: 'right', x: m.x + 55 * km, y: m.y, r: 52 * km },
+        { player: 0, kind: 'up', x: m.x, y: m.y - 112 * km, r: 50 * km, ladderOnly: true },
+        { player: 0, kind: 'down', x: m.x, y: m.y + 112 * km, r: 50 * km, ladderOnly: true },
       );
     } else {
       const cy = am.y + am.h / 2;
@@ -131,20 +134,20 @@ export function planControls(L: Layout, st: Settings, players: number): ControlP
   if (st.touchMode === 'joystick') {
     const m = moveAt();
     plan.zones.push({ player: 0, role: 'move', rect: hm }, { player: 0, role: 'fire', rect: hf });
-    plan.joys.push({ player: 0, x: m.x, y: vertical ? m.y + 40 * sz : m.y, r: 72 * sz, area: am });
-    plan.hints.push({ player: 0, kind: 'fire', x: f.x, y: f.y, r: 70 * sz });
+    plan.joys.push({ player: 0, x: m.x, y: vertical ? m.y + 40 * kv : m.y, r: fitR(Math.min(72 * sz, 72 * kv), am), area: am });
+    plan.hints.push({ player: 0, kind: 'fire', x: f.x, y: f.y, r: fireR });
   } else if (st.touchMode === 'zones') {
     const m = moveAt();
     plan.zones.push({ player: 0, role: 'move', rect: hm }, { player: 0, role: 'fire', rect: hf });
-    const bw = Math.min(vertical ? am.w - 30 : 360 * sz, 420);
+    const bw = Math.min(vertical ? am.w - 12 : 360 * sz, 420);
     const bx = vertical ? m.x : moveSide === 'left' ? am.x + 24 + bw / 2 : am.x + am.w - 24 - bw / 2;
-    plan.hints.push({ player: 0, kind: 'bar', x: bx, y: vertical ? m.y + 40 * sz : m.y, r: 40 * sz, w: bw });
-    plan.hints.push({ player: 0, kind: 'fire', x: f.x, y: f.y, r: 70 * sz });
+    plan.hints.push({ player: 0, kind: 'bar', x: bx, y: vertical ? m.y + 40 * kv : m.y, r: Math.min(40 * sz, bw / 3), w: bw });
+    plan.hints.push({ player: 0, kind: 'fire', x: f.x, y: f.y, r: fireR });
   } else {
     const m = moveAt();
     plan.zones.push({ player: 0, role: 'tilt', rect: { x: 0, y: 0, w: L.W, h: L.H } });
-    plan.hints.push({ player: 0, kind: 'tilt', x: m.x, y: vertical ? m.y + 40 * sz : m.y, r: 60 * sz });
-    plan.hints.push({ player: 0, kind: 'fire', x: f.x, y: f.y, r: 70 * sz });
+    plan.hints.push({ player: 0, kind: 'tilt', x: m.x, y: vertical ? m.y + 40 * kv : m.y, r: fitR(Math.min(60 * sz, 60 * kv), am) });
+    plan.hints.push({ player: 0, kind: 'fire', x: f.x, y: f.y, r: fireR });
   }
   return plan;
 }
@@ -212,10 +215,14 @@ export class TouchControls {
   onFire: () => void = () => {};
 
   constructor(private box: HTMLElement) {
-    box.addEventListener('pointerdown', (e) => this.down(e), { passive: false });
-    box.addEventListener('pointermove', (e) => this.move(e), { passive: false });
-    box.addEventListener('pointerup', (e) => this.up(e));
-    box.addEventListener('pointercancel', (e) => this.up(e));
+    // The layer itself never takes events (it sits above the stage); fingers are read at window level
+    // so HUD buttons (pause, tips) and menus underneath keep working.
+    window.addEventListener('pointerdown', (e) => this.down(e), { passive: false });
+    window.addEventListener('pointermove', (e) => this.move(e), { passive: false });
+    window.addEventListener('pointerup', (e) => this.up(e));
+    window.addEventListener('pointercancel', (e) => this.up(e));
+    window.addEventListener('blur', () => this.release());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.release(); });
     box.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('deviceorientation', (e) => this.orient(e));
   }
@@ -226,12 +233,10 @@ export class TouchControls {
     this.els = renderPlan(this.box, this.plan, st.touchOpacity);
     this.release();
     this.active = true;
-    this.box.classList.add('on');
     this.tiltOn = players === 1 && st.touchMode === 'tilt';
   }
   unmount() {
     this.active = false;
-    this.box.classList.remove('on');
     this.box.innerHTML = '';
     this.plan = null;
     this.release();
@@ -268,11 +273,19 @@ export class TouchControls {
     return best;
   }
 
+  /** Fingers on HUD buttons, menus or while a menu / transition covers the game are not controls. */
+  private ignored(e: PointerEvent) {
+    if (this.box.style.visibility === 'hidden') return true;
+    const b = document.body.classList;
+    if (b.contains('modal-open') || b.contains('veil-on')) return true;
+    const t = e.target as Element | null;
+    return !!t?.closest?.('.clickable, button, input, select, [data-nav], .tip, .card');
+  }
+
   private down(e: PointerEvent) {
-    if (!this.active || !this.plan) return;
-    e.preventDefault();
+    if (!this.active || !this.plan || this.ignored(e)) return;
+    if (e.cancelable) e.preventDefault();
     const { x, y } = this.pt(e);
-    try { this.box.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     const b = this.hitButton(x, y);
     if (b) {
       this.tracks.set(e.pointerId, { player: b.player, role: 'btn', kind: b.kind, sx: x, sy: y });
@@ -301,7 +314,7 @@ export class TouchControls {
   private move(e: PointerEvent) {
     const t = this.tracks.get(e.pointerId);
     if (!t || !this.plan) return;
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     const { x, y } = this.pt(e);
     const sz = this.st!.touchSize;
     const s = this.state[t.player];

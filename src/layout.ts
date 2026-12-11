@@ -1,7 +1,6 @@
-// Responsive stage layout. The arena (frame + play field) is always 1280x720 world units and keeps
-// its gameplay size; the stage around it grows to the screen's aspect ratio, so there are never
-// black bars. When touch controls are shown they get their own space outside the arena: side
-// columns on wide screens, a strip under the arena on 16:9 and narrower screens.
+// Screen geometry. The game itself is a fixed 1280x720 (16:9) canvas, letterboxed into the window
+// exactly as in 1.0.0. The touch-control layer covers the whole window (same scale as the game), so
+// on screens wider than 16:9 the controls can live in the black side bars, never over the arena.
 
 export const ARENA_W = 1280;
 export const ARENA_H = 720;
@@ -10,57 +9,77 @@ export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { l: number; r: number; t: number; b: number }
 
 export interface Layout {
-  /** stage size in virtual units */
+  /** window size in game units (the touch layer's size) */
   W: number; H: number;
-  /** CSS px per virtual unit */
+  /** CSS px per game unit */
   s: number;
-  /** arena top-left in virtual units */
+  /** top-left of the 16:9 game canvas inside the window, in game units */
   ox: number; oy: number;
-  /** where the touch controls live */
-  mode: 'none' | 'side' | 'bottom';
-  /** safe area (outside cutouts / rounded corners) in virtual units */
+  /** 'side': controls go into the black side bars; 'none': no usable bars, controls overlay the arena corners */
+  mode: 'none' | 'side';
+  /** safe area of the window (outside cutouts / rounded corners), game units */
   safe: Rect;
-  /** free space for controls, left and right of the arena (side) or the strip below it (bottom) */
-  left: Rect; right: Rect; bottom: Rect;
+  /** the arena (game canvas) clipped to the safe area, game units */
+  arena: Rect;
+  /** black side bars (inside the safe area), game units */
+  left: Rect; right: Rect;
 }
 
-export interface LayoutOpts { touch: boolean; size: number }
+/** A side bar needs at least this many CSS px of width to hold the controls. */
+export const MIN_BAR_CSS = 52;
 
-/** Side column / bottom strip size the controls want, at control size 1. */
-export const SIDE_W = 235;
-export const STRIP_H = 185;
-
-export function computeLayout(vw: number, vh: number, ins: Insets, o: LayoutOpts): Layout {
-  const sw = Math.max(1, vw - ins.l - ins.r), sh = Math.max(1, vh - ins.t - ins.b);
-  const a = sw / sh;
-  let Hs: number; let mode: Layout['mode'] = 'none';
-  if (!o.touch) {
-    Hs = a >= ARENA_W / ARENA_H ? ARENA_H : ARENA_W / a;
-  } else {
-    const S = SIDE_W * o.size, B = STRIP_H * o.size;
-    const hSide = Math.max(ARENA_H, (ARENA_W + 2 * S) / a);
-    const hBottom = Math.max(ARENA_H + B, ARENA_W / a);
-    if (hSide <= hBottom) { Hs = hSide; mode = 'side'; } else { Hs = hBottom; mode = 'bottom'; }
-  }
-  const s = sh / Hs;
-  const Ws = sw / s;
+/**
+ * `cutouts` (CSS px): the display cutout shapes when the platform reports them. A side inset caused by a
+ * small camera hole then only removes the part of the bar next to the hole, not the whole bar width.
+ */
+export function computeLayout(vw: number, vh: number, ins: Insets, cutouts?: Rect[]): Layout {
+  vw = Math.max(1, vw); vh = Math.max(1, vh);
+  const s = Math.min(vw / ARENA_W, vh / ARENA_H);
   const W = vw / s, H = vh / s;
-  const L = ins.l / s, T = ins.t / s;
-  const ox = L + (Ws - ARENA_W) / 2;
-  let oy: number;
-  if (mode === 'bottom') {
-    const B = STRIP_H * o.size;
-    oy = T + Math.max(0, (Hs - ARENA_H - B) / 2);
-  } else oy = T + (Hs - ARENA_H) / 2;
-  const safe = { x: L, y: T, w: Ws, h: Hs };
-  const left = { x: L, y: T, w: Math.max(0, ox - L), h: Hs };
-  const right = { x: ox + ARENA_W, y: T, w: Math.max(0, L + Ws - ox - ARENA_W), h: Hs };
-  const bottom = { x: L, y: oy + ARENA_H, w: Ws, h: Math.max(0, T + Hs - oy - ARENA_H) };
-  return { W, H, s, ox, oy, mode, safe, left, right, bottom };
+  const ox = (W - ARENA_W) / 2, oy = (H - ARENA_H) / 2;
+  const L = ins.l / s, R = ins.r / s, T = ins.t / s, B = ins.b / s;
+  const safe = { x: L, y: T, w: Math.max(1, W - L - R), h: Math.max(1, H - T - B) };
+  const ax = Math.max(ox, safe.x), ay = Math.max(oy, safe.y);
+  const arena = { x: ax, y: ay, w: Math.min(ox + ARENA_W, safe.x + safe.w) - ax, h: Math.min(oy + ARENA_H, safe.y + safe.h) - ay };
+  let left: Rect = { x: L, y: T, w: Math.max(0, ox - L), h: safe.h };
+  let right: Rect = { x: ox + ARENA_W, y: T, w: Math.max(0, W - R - (ox + ARENA_W)), h: safe.h };
+  if (cutouts) {
+    const cu = cutouts.map((c) => ({ x: c.x / s, y: c.y / s, w: c.w / s, h: c.h / s }));
+    left = barAround({ x: 0, y: T, w: Math.max(0, ox), h: safe.h }, cu, left);
+    right = barAround({ x: ox + ARENA_W, y: T, w: Math.max(0, W - ox - ARENA_W), h: safe.h }, cu, right);
+  }
+  const lw = left.w, rw = right.w;
+  const mode = Math.min(lw, rw) * s >= MIN_BAR_CSS ? 'side' : 'none';
+  return { W, H, s, ox, oy, mode, safe, arena, left, right };
 }
 
-/** Safe-area insets in CSS px (display cutouts, rounded corners). */
+/** The whole bar, minus the vertical band next to any cutout; falls back to the inset-trimmed bar. */
+function barAround(full: Rect, cutouts: Rect[], fallback: Rect): Rect {
+  if (full.w <= 0) return fallback;
+  const hits = cutouts.filter((c) => c.x < full.x + full.w && c.x + c.w > full.x && c.y < full.y + full.h && c.y + c.h > full.y);
+  if (!hits.length) return full;
+  // free vertical bands of the bar, away from the cutouts (with a margin)
+  const cuts = hits.map((c) => [c.y - 16, c.y + c.h + 16]).sort((a, b) => a[0] - b[0]);
+  let best: Rect | null = null; let y = full.y;
+  for (const [a, b] of [...cuts, [full.y + full.h, full.y + full.h]]) {
+    const h = Math.min(a, full.y + full.h) - y;
+    if (h > (best?.h ?? 0)) best = { x: full.x, y, w: full.w, h };
+    y = Math.max(y, b);
+  }
+  return best && best.h >= 260 ? best : fallback;
+}
+
+/** Display cutout shapes (CSS px) reported by the Android shell, if any. */
+export function readCutouts(): Rect[] | undefined {
+  if (new URLSearchParams(location.search).get('insets')) return undefined;
+  const c = (window as any).__ibCutouts;
+  return Array.isArray(c) ? c : undefined;
+}
+
+/** Safe-area insets in CSS px (display cutouts, rounded corners): CSS env() or the Android shell's report. */
 export function readInsets(): Insets {
+  const q = new URLSearchParams(location.search).get('insets');
+  if (q) { const [l, r, t, b] = q.split(',').map(Number); return { l: l || 0, r: r || 0, t: t || 0, b: b || 0 }; }
   const probe = document.createElement('div');
   probe.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;' +
     'padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);' +
@@ -70,8 +89,7 @@ export function readInsets(): Insets {
   const v = (k: string) => parseFloat(cs.getPropertyValue(k)) || 0;
   const out = { l: v('padding-left'), r: v('padding-right'), t: v('padding-top'), b: v('padding-bottom') };
   probe.remove();
-  // debug / screenshot hook: ?insets=l,r,t,b
-  const q = new URLSearchParams(location.search).get('insets');
-  if (q) { const [l, r, t, b] = q.split(',').map(Number); return { l: l || 0, r: r || 0, t: t || 0, b: b || 0 }; }
+  const n = (window as any).__ibInsets as Insets | undefined; // set by MainActivity (display cutout)
+  if (n) { out.l = Math.max(out.l, n.l || 0); out.r = Math.max(out.r, n.r || 0); out.t = Math.max(out.t, n.t || 0); out.b = Math.max(out.b, n.b || 0); }
   return out;
 }

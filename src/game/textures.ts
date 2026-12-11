@@ -1,14 +1,8 @@
-// Turns the SVG art into Phaser textures (rasterized once, at the display resolution).
+// Phaser textures: the painted art (art.ts) plus a few small code-drawn helpers (glows, sparks, shadow).
 import Phaser from 'phaser';
-import { ballSVG, glowSVG, shadowSVG, sparkSVG } from '../art/ball';
-import { BG_H, BG_W, WORLD_BG, cloudSVG, floorSVG } from '../art/backgrounds';
-import { frameSVG } from '../art/frames';
-import { POSES, mascotSVG } from '../art/mascot';
+import { glowSVG, shadowSVG, sparkSVG } from '../art/ball';
 import { THEMES } from '../art/palette';
-import { capsuleSVG, harpoonSVG, laserSVG, ropeSVG, shieldBubbleSVG } from '../art/props';
-import { BALL_R, POWER_TYPES } from '../sim/constants';
-
-export const MASCOT_SCALE = 0.74; // world units per SVG unit
+import { freeBackground, loadArt, loadBackground } from './art';
 
 function loadImage(svg: string): Promise<HTMLImageElement> {
   return new Promise((res, rej) => {
@@ -32,53 +26,31 @@ export async function svgTexture(tm: Phaser.Textures.TextureManager, key: string
 }
 
 export async function loadCommon(tm: Phaser.Textures.TextureManager, res: number) {
-  const jobs: Promise<void>[] = [];
-  for (const pl of [0, 1]) for (const p of POSES) jobs.push(svgTexture(tm, `p${pl}_${p}`, mascotSVG(pl, p), 120 * MASCOT_SCALE, 150 * MASCOT_SCALE, res));
-  jobs.push(svgTexture(tm, 'shadow', shadowSVG(), 100, 30, Math.min(res, 1)));
-  jobs.push(svgTexture(tm, 'spark', sparkSVG(), 24, 24, res));
-  jobs.push(svgTexture(tm, 'glow_w', glowSVG('#ffffff'), 32, 32, res));
-  for (const k of POWER_TYPES) jobs.push(svgTexture(tm, `cap_${k}`, capsuleSVG(k), 54, 34, res));
-  jobs.push(svgTexture(tm, 'harpoon', harpoonSVG(), 22, 28, res));
-  jobs.push(svgTexture(tm, 'laser', laserSVG(), 14, 36, res));
-  jobs.push(svgTexture(tm, 'shieldb', shieldBubbleSVG(), 80, 96, res));
-  await Promise.all(jobs);
+  await Promise.all([
+    loadArt(tm),
+    svgTexture(tm, 'shadow', shadowSVG(), 100, 30, Math.min(res, 1)),
+    svgTexture(tm, 'spark', sparkSVG(), 24, 24, res),
+    svgTexture(tm, 'glow_w', glowSVG('#ffffff'), 32, 32, res),
+  ]);
 }
 
 const loadedWorlds = new Set<number>();
 
-/** Balls, rope, floor, frame and parallax layers of one world. Other worlds' big layers are freed. */
+/** Backdrop and particle glows of one world. */
 export async function loadWorld(tm: Phaser.Textures.TextureManager, w: number, res: number) {
   const t = THEMES[w];
-  const jobs: Promise<void>[] = [];
-  t.balls.forEach((c, ci) => {
-    const svg = ballSVG(c);
-    for (let s = 0; s < 4; s++) {
-      const d = BALL_R[s] * 2 * (100 / 94);
-      jobs.push(svgTexture(tm, `ball_${w}_${ci}_${s}`, svg, d, d, res));
-    }
-  });
-  jobs.push(svgTexture(tm, `rope_${w}`, ropeSVG(t.rope), 12, 24, res));
-  jobs.push(svgTexture(tm, `glow_${w}`, glowSVG(t.particle), 32, 32, res));
-  t.balls.forEach((c, ci) => jobs.push(svgTexture(tm, `pglow_${w}_${ci}`, glowSVG(c.base), 32, 32, res)));
-  jobs.push(svgTexture(tm, `floor_${w}`, floorSVG(w), 1200, 28, Math.min(res, 1.5)));
-  const bgRes = Math.min(res, 1.25);
-  jobs.push(svgTexture(tm, `frame_${w}`, frameSVG(w, 1280, 720, 0, 0), 1280, 720, bgRes));
-  for (let i = 0; i < 3; i++) jobs.push(svgTexture(tm, `cloud_${w}_${i}`, cloudSVG(w, i), 360, 160, Math.min(res, 1)));
-  const layers = WORLD_BG[w]();
-  for (const k of ['sky', 'far', 'mid', 'glow'] as const) {
-    if (layers[k]) jobs.push(svgTexture(tm, `bg_${w}_${k}`, layers[k], BG_W, BG_H, k === 'sky' ? Math.min(bgRes, 0.75) : bgRes));
-  }
-  await Promise.all(jobs);
+  await Promise.all([
+    loadBackground(tm, w),
+    svgTexture(tm, `glow_${w}`, glowSVG(t.particle), 32, 32, res),
+  ]);
   loadedWorlds.add(w);
 }
 
-/** Free the big layers of every loaded world not in `keep` (call once nothing draws with them). */
+/** Free the backdrops of every loaded world not in `keep` (call once nothing draws with them). */
 export function freeWorlds(tm: Phaser.Textures.TextureManager, keep: number[]) {
   for (const o of [...loadedWorlds]) {
     if (keep.includes(o)) continue;
-    for (const k of ['sky', 'far', 'mid', 'glow']) if (tm.exists(`bg_${o}_${k}`)) tm.remove(`bg_${o}_${k}`);
-    if (tm.exists(`frame_${o}`)) tm.remove(`frame_${o}`);
-    for (let i = 0; i < 3; i++) if (tm.exists(`cloud_${o}_${i}`)) tm.remove(`cloud_${o}_${i}`);
+    freeBackground(tm, o);
     loadedWorlds.delete(o);
   }
 }

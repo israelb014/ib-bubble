@@ -1,34 +1,37 @@
 // World map: five floating islands, six levels each, stars and locks.
 import { app } from '../app';
 import { icon } from '../art/icons';
-import { mascotSVG } from '../art/mascot';
 import { THEMES } from '../art/palette';
 import { WORLDS, levelById } from '../sim/levels';
-import { button, dataUrl, fmt, h, setFocus, show, svgEl } from './core';
+import { button, fmt, h, setFocus, show, svgEl } from './core';
+import { kid } from './art';
+import { bgUrl } from '../game/art';
 import { flow } from './flow';
 
 // node positions inside an island (x, y in the 240x340 art box)
 const NODES = [[70, 290], [170, 270], [190, 190], [90, 170], [60, 90], [160, 60]];
 
+/** A floating island: the world's painted backdrop in a glass window on a rocky base. */
 function islandArt(w: number) {
   const t = THEMES[w];
-  const top = [t.plat.top, t.plat.top, '#4caf50', '#e8f8ff', '#4a3a36'][w];
-  const side = [t.frame.a, '#c2703a', '#6b4a2b', '#7fc4e8', '#2a1a16'][w];
-  const deco: string[] = [];
-  if (w === 0) for (let i = 0; i < 5; i++) { const x = 25 + i * 40, hh = 60 + ((i * 37) % 70); deco.push(`<rect x="${x}" y="${150 - hh}" width="32" height="${hh + 160}" rx="3" fill="#2a2556"/>${[0, 1, 2, 3].map((k) => `<rect x="${x + 6 + (k % 2) * 12}" y="${160 - hh + Math.floor(k / 2) * 18}" width="7" height="9" fill="${k % 3 ? '#ffd27a' : '#7ae8ff'}"/>`).join('')}`); }
-  if (w === 1) deco.push(`<path d="M 20 150 L 40 40 L 90 40 L 100 150 Z M 150 150 L 165 60 L 215 60 L 225 150 Z" fill="#d8844a"/><circle cx="120" cy="40" r="26" fill="#ffd27a"/>`);
-  if (w === 2) for (let i = 0; i < 4; i++) deco.push(`<rect x="${30 + i * 55}" y="40" width="14" height="140" fill="#5a3a20"/><circle cx="${37 + i * 55}" cy="40" r="34" fill="#2f8a4a"/><circle cx="${37 + i * 55}" cy="30" r="20" fill="#4cb860"/>`);
-  if (w === 3) deco.push(`<path d="M 10 170 Q 120 -10 230 170 Z" fill="#bfeaff" fill-opacity="0.85"/><path d="M 60 170 Q 120 60 180 170 Z" fill="#3c7aa6"/>${[40, 90, 150, 200].map((x) => `<path d="M ${x} 60 l 6 24 l -12 0 z" fill="#fff"/>`).join('')}`);
-  if (w === 4) deco.push(`<path d="M 30 170 L 105 20 L 135 20 L 210 170 Z" fill="#3a2420"/><path d="M 105 20 L 120 10 L 135 20 L 125 60 L 115 40 Z" fill="#ff6a1a"/><path d="M 118 30 Q 100 100 80 170" stroke="#ff7a2a" stroke-width="7" fill="none"/>`);
   const path = NODES.map(([x, y], i) => `${i ? 'L' : 'M'} ${x} ${y}`).join(' ');
   return `<svg class="art" viewBox="0 0 240 340" xmlns="http://www.w3.org/2000/svg">
-<defs><linearGradient id="is${w}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${side}"/><stop offset="1" stop-color="#140c1a"/></linearGradient></defs>
-<ellipse cx="120" cy="330" rx="90" ry="10" fill="#000" fill-opacity="0.25"/>
-<g transform="translate(0 0)">${deco.join('')}</g>
-<path d="M 6 160 Q 0 330 120 336 Q 240 330 234 160 Z" fill="url(#is${w})"/>
-<path d="M 6 160 Q 0 320 120 326 Q 240 320 234 160" fill="none" stroke="#000" stroke-opacity="0.25" stroke-width="3"/>
-<path d="M 4 130 Q 120 110 236 130 L 236 320 Q 120 350 4 320 Z" fill="${top}" fill-opacity="0.92" stroke="rgba(255,255,255,0.4)" stroke-width="3"/>
-<path d="${path}" stroke="#fff" stroke-opacity="0.75" stroke-width="5" stroke-dasharray="2 12" stroke-linecap="round" fill="none"/>
+<defs>
+<clipPath id="isc${w}"><rect x="4" y="18" width="232" height="300" rx="34"/></clipPath>
+<linearGradient id="isr${w}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.frame.c}"/><stop offset="1" stop-color="#120a18"/></linearGradient>
+<linearGradient id="isg${w}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.38"/><stop offset="0.25" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="isd${w}" x1="0" y1="0" x2="0" y2="1"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.35"/></linearGradient>
+</defs>
+<ellipse cx="120" cy="334" rx="96" ry="7" fill="#000" fill-opacity="0.3"/>
+<path d="M 18 290 Q 30 338 120 338 Q 210 338 222 290 Z" fill="url(#isr${w})"/>
+<g clip-path="url(#isc${w})">
+<image href="${bgUrl(w)}" x="-150" y="18" width="540" height="304" preserveAspectRatio="xMidYMid slice"/>
+<rect x="4" y="18" width="232" height="300" fill="url(#isd${w})"/>
+<rect x="4" y="18" width="232" height="300" fill="url(#isg${w})"/>
+</g>
+<rect x="4" y="18" width="232" height="300" rx="34" fill="none" stroke="${t.accent}" stroke-opacity="0.55" stroke-width="7"/>
+<rect x="4" y="18" width="232" height="300" rx="34" fill="none" stroke="#fff" stroke-opacity="0.8" stroke-width="2.5"/>
+<path d="${path}" stroke="#fff" stroke-opacity="0.85" stroke-width="5" stroke-dasharray="2 12" stroke-linecap="round" fill="none"/>
 </svg>`;
 }
 
@@ -48,8 +51,7 @@ export function worldMap(players: 1 | 2, preselect?: number) {
     const st = save.stars[String(sel)] ?? 0;
     const best = save.best[String(sel)] ?? 0;
     info.innerHTML = '';
-    const thumb = h('div', { class: 'thumb', style: { background: `linear-gradient(180deg, ${THEMES[w].sky[0]}, ${THEMES[w].sky[2]})` } });
-    thumb.innerHTML = islandArt(w).replace('class="art"', 'style="width:100%;height:100%"');
+    const thumb = h('div', { class: 'thumb', style: { backgroundImage: `url(${bgUrl(w)})` } });
     const starsEl = h('span', { style: { display: 'inline-flex', gap: '2px' } });
     for (let i = 0; i < 3; i++) starsEl.append(svgEl(icon('star', 26, i < st ? '#ffd84a' : 'rgba(255,255,255,0.25)')));
     const pb = button('שחק!', { color: 'green', onPress: play });
@@ -96,8 +98,8 @@ export function worldMap(players: 1 | 2, preselect?: number) {
   back.style.cssText += ';position:absolute;top:20px;left:24px';
   const starPill = h('div', { class: 'pill', style: { position: 'absolute', top: '24px', right: '24px', fontSize: '28px' } },
     svgEl(icon('star', 34, '#ffd84a')), h('span', { class: 'num' }, `${totalStars}/90`));
-  const m1 = h('img', { class: 'mascot bob', src: dataUrl(mascotSVG(0, 'win')), style: { left: '10px', bottom: '6px', width: '120px' } });
-  const m2 = h('img', { class: 'mascot bob', src: dataUrl(mascotSVG(1, 'win')), style: { left: '110px', bottom: '6px', width: '120px', animationDelay: '-1s' } });
+  const m1 = kid(0, 'win', { left: '20px', bottom: '14px', height: '120px' }, 'mascot bob');
+  const m2 = kid(1, 'win', { left: '122px', bottom: '14px', height: '120px', animationDelay: '-1s' }, 'mascot bob');
 
   renderInfo();
   const el = h('div', null, h('div', { class: 'modal-back', style: { background: 'rgba(10,20,60,0.55)' } }), header, back, starPill, row, info, m1, m2);

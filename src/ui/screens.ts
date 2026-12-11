@@ -1,6 +1,8 @@
 // High scores, settings, help (power-ups + controls) and generic dialogs.
 import { icon } from '../art/icons';
 import { POWER_COLORS } from '../art/props';
+import { artImg } from './art';
+import { bgUrl } from '../game/art';
 import { app } from '../app';
 import { isTouchDevice, platform, VERSION } from '../platform/platform';
 import { computeLayout, readCutouts, readInsets } from '../layout';
@@ -144,7 +146,7 @@ function touchPanel(apply: () => void) {
     stageBox.innerHTML = '';
     Object.assign(stageBox.style, { width: `${L.W}px`, height: `${L.H}px`, transform: `scale(${k})` });
     previewBox.style.width = `${L.W * k + 6}px`; previewBox.style.height = `${L.H * k + 6}px`;
-    stageBox.append(h('div', { class: 'tprev-arena', style: { left: `${L.ox}px`, top: `${L.oy}px` } }, h('span', null, 'זירת המשחק')));
+    stageBox.append(h('div', { class: 'tprev-arena', style: { left: `${L.ox}px`, top: `${L.oy}px`, backgroundImage: `linear-gradient(rgba(10,10,40,0.35), rgba(10,10,40,0.35)), url(${bgUrl(0)})` } }, h('span', null, 'זירת המשחק')));
     const ctlBox = h('div', { style: { position: 'absolute', inset: '0' } });
     stageBox.append(ctlBox);
     renderPlan(ctlBox, planControls(L, s, prevPlayers), s.touchOpacity, true);
@@ -252,7 +254,7 @@ export function help() {
   for (const k of order) {
     const [a, b] = POWER_COLORS[k];
     grid.append(h('div', { class: 'pw', style: { background: `linear-gradient(180deg, ${a}, ${b})` } },
-      h('div', { class: 'ic' }, svgEl(icon(k === 'life' ? 'heart' : k, 62, '#fff'))),
+      h('div', { class: 'ic' }, artImg(`capsule_${k}`, 84, { filter: 'drop-shadow(0 4px 4px rgba(0,0,0,.35))' })),
       h('div', { class: 'nm' }, POWER_NAMES[k]), h('div', { class: 'ds' }, POWER_DESC[k])));
   }
   const ok = button('הבנתי!', { color: 'green', onPress: () => flow.menu() });

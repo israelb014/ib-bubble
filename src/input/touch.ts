@@ -191,6 +191,18 @@ export function renderPlan(box: HTMLElement, plan: ControlPlan, opacity: number,
     base.append(knob);
     els.set(`joy-${j.player}`, base);
   }
+  // a glossy plate behind arrows laid out as a cross (d-pad look; input is unchanged)
+  for (const p of [0, 1]) {
+    const by = (k: BtnKind) => plan.buttons.find((b) => b.player === p && b.kind === k);
+    const l = by('left'), r = by('right'), u = by('up');
+    if (!l || !r || !u || Math.abs(u.x - (l.x + r.x) / 2) > 2) continue;
+    const cx = (l.x + r.x) / 2, cy = l.y;
+    const pr = Math.max(Math.hypot(r.x - cx, r.y - cy) + r.r, Math.abs(u.y - cy) + u.r) + 10;
+    const plate = document.createElement('div');
+    plate.className = 'dpad-plate';
+    Object.assign(plate.style, { left: `${cx - pr}px`, top: `${cy - pr}px`, width: `${pr * 2}px`, height: `${pr * 2}px` });
+    box.append(plate);
+  }
   for (const b of plan.buttons) {
     const el = add(`tb ${b.kind === 'fire' ? 'fire' : ''} ${b.ladderOnly && !preview ? 'ladder' : ''}`, b.x, b.y, b.r, ICONS[b.kind]);
     els.set(`${b.kind}-${b.player}`, el);

@@ -1,4 +1,5 @@
-body.dl { overflow: auto; touch-action: auto; user-select: text; background: radial-gradient(circle at 50% 0%, #4a2f78, #1a1844 45%, #0b1030); min-height: 100%; direction: rtl; }
+body.dl { overflow: auto; touch-action: auto; user-select: text; background: #0b1030; min-height: 100%; direction: rtl; }
+.dl-bg { position: fixed; inset: -20px; background-size: cover; background-position: center 70%; filter: blur(6px) brightness(0.55) saturate(0.95); z-index: 0; pointer-events: none; }
 #dl { position: relative; max-width: 1000px; margin: 0 auto; padding: 30px 20px 60px; }
 #dl header { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
 #dl .tag { font: 700 24px 'Rubik'; margin: 0; text-shadow: 0 2px 0 rgba(0,0,0,0.5); }
@@ -13,11 +14,11 @@ body.dl { overflow: auto; touch-action: auto; user-select: text; background: rad
 #dl .help h2 { font: 900 30px 'Rubik'; margin: 0 0 8px; color: #ffd84a; }
 #dl footer { text-align: center; margin-top: 24px; font: 700 20px 'Rubik'; }
 #dl footer a { color: #8ff0ff; }
-#dl .m1, #dl .m2 { position: fixed; bottom: 0; width: 200px; pointer-events: none; filter: drop-shadow(0 10px 12px rgba(0,0,0,0.5)); }
-#dl .m1 { left: 10px; } #dl .m2 { right: 10px; }
+#dl .m1, #dl .m2 { position: fixed; bottom: 20px; height: 200px; pointer-events: none; filter: drop-shadow(0 10px 12px rgba(0,0,0,0.5)); }
+#dl .m1 { left: 30px; } #dl .m2 { right: 30px; }
 @media (max-width: 1300px) { #dl .m1, #dl .m2 { display: none; } }
 .bubbles { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
-#dl > *:not(.bubbles) { position: relative; z-index: 1; }
+#dl > *:not(.bubbles):not(.dl-bg) { position: relative; z-index: 1; }
 #dl > .m1, #dl > .m2 { position: fixed; }
 .bubbles img { position: absolute; width: calc(30px + var(--i) * 6px); left: calc(var(--i) * 12.5%); bottom: -120px; opacity: 0.7; animation: rise calc(10s + var(--i) * 1.3s) linear infinite; animation-delay: calc(var(--i) * -2.1s); }
 @keyframes rise { to { transform: translateY(-120vh) translateX(40px); } }

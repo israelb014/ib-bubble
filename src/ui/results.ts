@@ -1,11 +1,11 @@
 // Pause, level complete, game over and the Hebrew name entry for a new record.
 import { sfx } from '../audio/audio';
 import { icon } from '../art/icons';
-import { mascotSVG } from '../art/mascot';
 import { app } from '../app';
 import type { Board } from '../save';
 import type { GameOverResult, LevelResult } from '../game/hooks';
-import { button, dataUrl, fmt, h, modal, setFocus, svgEl } from './core';
+import { button, fmt, h, modal, setFocus, svgEl } from './core';
+import { coinImg, kid } from './art';
 import { isNewRecord } from '../sim/score';
 import { flow } from './flow';
 
@@ -23,7 +23,7 @@ export function pauseMenu() {
     button('הגדרות', { color: 'blue', icon: icon('gear', 30, '#fff'), onPress: () => flow.settings(true) }),
     button('יציאה לתפריט', { color: 'red', icon: icon('home', 30, '#fff'), onPress: () => { m.close(); flow.quitRun(); } }),
   );
-  const peek = h('img', { src: dataUrl(mascotSVG(0, 'idle0')), style: { position: 'absolute', left: '40px', top: '-74px', width: '90px', pointerEvents: 'none' } });
+  const peek = kid(0, 'idle', { position: 'absolute', left: '40px', top: '-92px', height: '104px', pointerEvents: 'none' });
   card.append(peek);
   const m = modal(card, { onBack: () => { m.close(); flow.resume(); }, focus: resume });
   return m;
@@ -49,7 +49,7 @@ export function levelComplete(r: LevelResult) {
     h('div', { class: 'divider' }),
     h('div', { class: 'row pop-in' }, h('span', null, 'סה"כ ניקוד:'), h('span', { style: { display: 'flex', alignItems: 'center', gap: '12px' } },
       r.newBest ? h('span', { class: 'pill pulse', style: { background: 'linear-gradient(180deg,#ffd95a,#f5a312)', color: '#5a3000', fontSize: '20px', border: '2px solid #fff' } }, 'שיא חדש!') : null,
-      h('span', { class: 'v num', style: { fontSize: '44px' } }, fmt(t.newTotal)))),
+      coinImg(40), h('span', { class: 'v num', style: { fontSize: '44px' } }, fmt(t.newTotal)))),
   );
   rows.querySelectorAll('.pop-in').forEach((el, i) => (el as HTMLElement).style.animationDelay = `${0.9 + i * 0.12}s`);
 
@@ -65,7 +65,7 @@ export function levelComplete(r: LevelResult) {
   );
   next.style.minWidth = '250px'; again.style.minWidth = '190px';
   // only the players who actually played celebrate
-  const mk = (i: number, side: 'left' | 'right') => h('img', { class: 'mascot bob side-mascot', src: dataUrl(mascotSVG(i, 'win')), style: { [side]: '24px', bottom: '16px', width: '210px' } });
+  const mk = (i: number, side: 'left' | 'right') => kid(i, 'win', { [side]: '60px', bottom: '40px', height: '220px', animationDelay: `${-i * 1.1}s` }, 'mascot bob side-mascot');
   const wrapper = h('div', null, card, mk(0, r.players === 2 ? 'right' : 'left'), r.players === 2 ? mk(1, 'left') : null);
   const m = modal(wrapper, { focus: next, onBack: () => { m.close(); flow.quitRun(); }, results: true });
 }
@@ -75,7 +75,7 @@ export function gameOver(r: GameOverResult) {
   const board = `${r.mode}${r.players}` as Board;
   const qualifies = app.save.qualifies(board, r.score);
   const art = h('div', { style: { height: '170px', borderRadius: '18px', background: won ? 'radial-gradient(circle,#ffe58a,#f5a312)' : 'radial-gradient(circle,#7a2a3a,#3a0f1a)', display: 'flex', justifyContent: 'center', alignItems: 'flex-end', gap: '10px', overflow: 'hidden', border: '3px solid rgba(255,255,255,0.25)' } },
-    ...[0, 1].slice(0, r.players).map((i) => h('img', { src: dataUrl(mascotSVG(i, won ? 'win' : 'lose')), style: { width: '140px', marginBottom: '-10px' } })));
+    ...[0, 1].slice(0, r.players).map((i) => kid(i, won ? 'win' : 'hit', { height: won ? '150px' : '128px', marginBottom: won ? '6px' : '10px' })));
   const rows = h('div', { class: 'rows', style: { padding: '14px 20px', font: "800 28px 'Rubik'" } },
     h('div', { class: 'row' }, h('span', null, r.mode === 'campaign' ? 'שלב שהושג:' : 'גל שהושג:'), h('span', { class: 'v', style: { color: '#ffd84a' } }, String(r.reached))),
     h('div', { class: 'row' }, h('span', null, 'ניקוד סופי:'), h('span', { class: 'v', style: { color: '#ffd84a' } }, fmt(r.score))),

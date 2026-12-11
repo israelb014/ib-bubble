@@ -1,18 +1,19 @@
+// Usage: node scripts/touchtest.mjs [base-url]
 import { chromium } from 'playwright-core';
+const base = process.argv[2] ?? 'http://localhost:4318/';
 const b = await chromium.launch({ channel: 'chrome' });
 const ctx = await b.newContext({ viewport: { width: 936, height: 432 }, deviceScaleFactor: 1, hasTouch: true });
 const p = await ctx.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
 const res = {};
 for (const mode of ['joystick', 'buttons', 'zones']) {
-  await p.goto('http://localhost:4318/');
+  await p.goto(base);
   await p.evaluate((m) => localStorage.setItem('ibbubble.save', JSON.stringify({ schema: 2, unlocked: 30, settings: { touchMode: m, tipsSeen: ['joystick','buttons','zones','tilt'] } })), mode);
-  await p.goto('http://localhost:4318/?level=1');
-  await p.waitForTimeout(3500);
+  await p.goto(base + '?level=1');
+  await p.waitForFunction(() => window.__ib?.stage?.state === 'play', null, { timeout: 15000 });
   const cdp = await ctx.newCDPSession(p);
-  const info = await p.evaluate(() => { const st = window.__ib.stage; const L = st.L; return { x0: st.sim.players[0].x, s: L.s, W: L.W, H: L.H, ox: L.ox }; });
+  const info = await p.evaluate(() => ({ x0: window.__ib.stage.sim.players[0].x }));
   // finger 1: movement side (left); finger 2: fire (right side)
-  const Ls = info.s;
   let mx, my;
   if (mode === 'buttons') { const btn = await p.evaluate(() => { const r = document.querySelectorAll('#touch .tb')[2].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }); mx = btn.x; my = btn.y; }
   else { mx = 60; my = 300; }

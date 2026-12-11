@@ -2,12 +2,9 @@
 import './ui/style.css';
 import './download.css';
 import { icon } from './art/icons';
-import { mascotSVG } from './art/mascot';
-import { ballSVG } from './art/ball';
-import { THEMES } from './art/palette';
+import { BUBBLES, bgUrl, spriteUrl } from './game/art';
 
 const REPO = 'israelb014/ib-bubble';
-const enc = (s: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
 const root = document.getElementById('dl')!;
 
 const card = (id: string, cls: string, ic: string, title: string, sub: string, href: string | null) => `
@@ -17,7 +14,8 @@ const card = (id: string, cls: string, ic: string, title: string, sub: string, h
 </a>`;
 
 root.innerHTML = `
-<div class="bubbles">${THEMES[0].balls.concat(THEMES[2].balls).map((c, i) => `<img src="${enc(ballSVG(c))}" style="--i:${i}">`).join('')}</div>
+<div class="dl-bg" style="background-image:url(${bgUrl(0)})"></div>
+<div class="bubbles">${BUBBLES.map((b, i) => `<img src="${spriteUrl(`bubble_${b}`)}" style="--i:${i}" alt="">`).join('')}</div>
 <header>
   <div class="logo small"><span class="l1">IB</span><span class="l2">Bubble</span></div>
   <p class="tag">פוצצו את כל הבועות! לבד או עם חבר, בדפדפן, בטלפון, בטלוויזיה ובמחשב.</p>
@@ -39,7 +37,7 @@ root.innerHTML = `
   </ol>
   <p>הגרסאות המותקנות בודקות לבד אם יש גרסה חדשה ומציעות להוריד אותה.</p>
 </section>
-<img class="m1" src="${enc(mascotSVG(0, 'wave'))}" alt=""><img class="m2" src="${enc(mascotSVG(1, 'thumbs'))}" alt="">
+<img class="m1" src="${spriteUrl('player1_win')}" alt=""><img class="m2" src="${spriteUrl('player2_idle')}" alt="">
 <footer><a href="https://github.com/${REPO}/releases">כל הגרסאות</a></footer>`;
 
 async function load() {

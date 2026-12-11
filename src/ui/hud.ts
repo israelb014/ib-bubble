@@ -1,16 +1,16 @@
 // In-game HUD (single player, two players, endless), banners and touch controls.
 import { icon } from '../art/icons';
-import { headIconSVG } from '../art/mascot';
 import { POWER_COLORS } from '../art/props';
 import { input } from '../input/input';
 import { app } from '../app';
 import { isTouchDevice } from '../platform/platform';
 import type { HudState } from '../game/hooks';
 import { $ui, fmt, h, svgEl } from './core';
+import { artImg, coinImg, headIcon, heartImg } from './art';
 import { TouchControls } from '../input/touch';
 import { vibrate } from '../platform/haptics';
 import { getLayout, onLayout } from './stageLayout';
-import { POWER_NAMES, type PowerType } from '../sim/constants';
+import type { PowerType } from '../sim/constants';
 
 const RING_R = 34;
 const CIRC = 2 * Math.PI * RING_R;
@@ -39,7 +39,7 @@ function ring(size: number, color: string, track = 'rgba(0,0,0,0.35)', width = 8
 const hearts = (n: number, size = 30) => {
   const el = h('div', { class: 'hearts' });
   const shown = Math.min(n, 5);
-  for (let i = 0; i < shown; i++) el.append(svgEl(icon('heart', size, '#ff4a5a')));
+  for (let i = 0; i < shown; i++) el.append(heartImg(size));
   if (n > 5) el.append(h('span', { class: 'num', style: { font: "900 22px 'Rubik'" } }, `+${n - 5}`));
   return el;
 };
@@ -76,7 +76,7 @@ export function mountHud(players: number, mode: 'campaign' | 'endless', onPause:
     weaponRings.push(wr);
     const score = h('span', { class: 'num' });
     const hi = h('span', { class: 'num' });
-    const plaque = h('div', { class: 'plaque' }, h('div', { class: 'big' }, 'ניקוד: ', score), h('div', { class: 'small' }, 'שיא: ', hi));
+    const plaque = h('div', { class: 'plaque' }, h('div', { class: 'big' }, coinImg(40), score), h('div', { class: 'small' }, 'שיא: ', hi));
     const heartsBox = h('div');
     const lvl = h('div', { class: 'lvl-label' });
     const shield = svgEl(icon('shield', 30, '#ffd84a'));
@@ -117,7 +117,7 @@ export function mountHud(players: number, mode: 'campaign' | 'endless', onPause:
       const sc = h('div', { class: 'sc' });
       const ht = h('div');
       const shield = svgEl(icon('shield', 24, '#ffd84a'));
-      const av = h('div', { class: 'av', html: headIconSVG(i).replace('width="80" height="70"', 'width="70" height="62"') });
+      const av = h('div', { class: 'av' }, headIcon(i, 56));
       const wr = ring(64, '#7fe08a', undefined, 7);
       weaponRings.push(wr);
       const el = h('div', { class: `ppanel p${i + 1}` }, av, h('div', { class: 'info' }, h('div', { class: 'nm' }, mode === 'endless' && players === 1 ? 'שחקן' : `שחקן ${i + 1}`), h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, ht, shield), sc), wr.el);
@@ -181,7 +181,7 @@ export function mountHud(players: number, mode: 'campaign' | 'endless', onPause:
     wr.el.style.opacity = kind ? '1' : '0';
     if (kind) {
       const k = (wr as any).kind;
-      if (k !== kind) { (wr as any).kind = kind; wr.set(frac, svgEl(icon(kind, 30, '#fff')), POWER_COLORS[kind][0]); }
+      if (k !== kind) { (wr as any).kind = kind; wr.set(frac, artImg(`capsule_${kind}`, 46), POWER_COLORS[kind][0]); }
       else wr.set(frac);
     } else (wr as any).kind = null;
   }
@@ -223,9 +223,6 @@ export function toast(text: string, iconName?: string, color = '#fff') {
   setTimeout(() => t.remove(), 1700);
 }
 
-export function pickupToast(kind: PowerType, player: number, players: number) {
-  toast(players === 2 ? `${POWER_NAMES[kind]} · שחקן ${player + 1}` : POWER_NAMES[kind], kind === 'life' ? 'heart' : kind, POWER_COLORS[kind][0]);
-}
 
 // ---------------- touch ----------------
 const $hud = () => document.getElementById('hudlayer')!;

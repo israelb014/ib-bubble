@@ -1,104 +1,74 @@
-// Canvas-drawn level pieces (platforms, breakable blocks, ladders) in each world's style.
+// Level pieces built from the painted platform images: each platform is baked once into its own canvas
+// texture at its exact size (nine-slice: the end caps keep their shape, the middle stretches).
 import Phaser from 'phaser';
-import { THEMES } from '../art/palette';
+import { platKey } from './art';
+
+/** How far the painted slab reaches around the collision rect (world units). */
+export const PLAT_PAD = { x: 3, top: 4, bottom: 13 };
+export const BLOCK_PAD = { x: 1, top: 2, bottom: 2 };
 
 function canvasTex(tm: Phaser.Textures.TextureManager, key: string, w: number, h: number, res: number, draw: (g: CanvasRenderingContext2D) => void) {
   if (tm.exists(key)) tm.remove(key);
   const c = document.createElement('canvas');
-  c.width = Math.ceil(w * res); c.height = Math.ceil(h * res);
+  c.width = Math.max(1, Math.ceil(w * res)); c.height = Math.max(1, Math.ceil(h * res));
   const g = c.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
   g.scale(res, res);
   draw(g);
   tm.addCanvas(key, c);
 }
 
-function rr(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  r = Math.min(r, w / 2, h / 2);
-  g.beginPath();
-  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
-  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+/**
+ * Draw `img` into dw x dh with nine-slice borders given in source pixels (l, r, t, b), scaled by k
+ * (source px -> world units). A zero top/bottom makes it a horizontal 3-slice.
+ */
+function slices(g: CanvasRenderingContext2D, img: CanvasImageSource & { width: number; height: number }, dw: number, dh: number, l: number, r: number, t: number, b: number, k: number) {
+  const W = img.width, H = img.height;
+  // shrink the caps if the piece is too small for them
+  const fx = Math.min(1, dw / ((l + r) * k + 2)), fy = Math.min(1, dh / ((t + b) * k + 2));
+  const sx = [0, l, W - r, W], sy = [0, t, H - b, H];
+  const dx = [0, l * k * fx, dw - r * k * fx, dw], dy = [0, t * k * fy, dh - b * k * fy, dh];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+    const sw = sx[i + 1] - sx[i], sh = sy[j + 1] - sy[j], ddw = dx[i + 1] - dx[i], ddh = dy[j + 1] - dy[j];
+    if (sw <= 0 || sh <= 0 || ddw <= 0 || ddh <= 0) continue;
+    // 0.4px overlap hides hairline seams between the slices
+    g.drawImage(img, sx[i], sy[j], sw, sh, dx[i] - 0.2, dy[j] - 0.2, ddw + 0.4, ddh + 0.4);
+  }
 }
 
-export function platformTexture(tm: Phaser.Textures.TextureManager, key: string, world: number, w: number, h: number, res: number, moving: boolean) {
-  const t = THEMES[world].plat;
-  canvasTex(tm, key, w, h + 10, res, (g) => {
-    // drop shadow
-    g.fillStyle = 'rgba(0,0,0,0.35)'; rr(g, 3, 6, w - 6, h + 2, 8); g.fill();
-    const gr = g.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, t.top); gr.addColorStop(0.3, t.face); gr.addColorStop(1, t.dark);
-    g.fillStyle = gr; rr(g, 0, 0, w, h, 8); g.fill();
-    g.lineWidth = 2.5; g.strokeStyle = 'rgba(20,10,30,0.8)'; g.stroke();
-    // top highlight
-    g.fillStyle = t.edge; rr(g, 4, 2, w - 8, 4, 2); g.fill();
-    g.save(); rr(g, 0, 0, w, h, 8); g.clip();
-    switch (world) {
-      case 0: // steel beam with rivets
-        g.fillStyle = 'rgba(255,255,255,0.18)';
-        for (let x = 14; x < w - 6; x += 28) { g.beginPath(); g.arc(x, h * 0.62, 2.6, 0, Math.PI * 2); g.fill(); }
-        g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(0, h - 6, w, 6);
-        break;
-      case 1: // sandstone strata
-        g.strokeStyle = 'rgba(110,50,20,0.35)'; g.lineWidth = 2;
-        for (let y = 10; y < h; y += 7) { g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= w; x += 20) g.lineTo(x, y + Math.sin(x * 0.07 + y) * 1.5); g.stroke(); }
-        break;
-      case 2: // log with grass on top
-        g.strokeStyle = 'rgba(40,20,5,0.35)'; g.lineWidth = 1.5;
-        for (let y = 12; y < h; y += 6) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y + 1); g.stroke(); }
-        g.fillStyle = '#5ac04a';
-        g.fillRect(0, 0, w, 7);
-        for (let x = 2; x < w; x += 7) { g.beginPath(); g.moveTo(x, 7); g.lineTo(x + 3.5, 12 + (x % 3) * 2); g.lineTo(x + 7, 7); g.fill(); }
-        break;
-      case 3: // ice slab shine
-        g.fillStyle = 'rgba(255,255,255,0.45)';
-        for (let x = -10; x < w; x += 46) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 16, 0); g.lineTo(x + 26, 0); g.lineTo(x + 10, h); g.fill(); }
-        break;
-      case 4: // basalt with glowing seam
-        g.strokeStyle = '#ff7a2a'; g.lineWidth = 2; g.shadowColor = '#ff7a2a'; g.shadowBlur = 6;
-        g.beginPath(); g.moveTo(0, h * 0.6);
-        for (let x = 0; x <= w; x += 16) g.lineTo(x, h * 0.6 + ((x / 16) % 2 ? 3 : -3));
-        g.stroke(); g.shadowBlur = 0;
-        break;
-    }
-    g.restore();
-    if (moving) {
-      g.fillStyle = 'rgba(255,255,255,0.75)';
-      for (const x of [10, w - 16]) { g.beginPath(); g.moveTo(x, h / 2 - 5); g.lineTo(x + 6, h / 2); g.lineTo(x, h / 2 + 5); g.fill(); }
+const srcOf = (tm: Phaser.Textures.TextureManager, key: string) => tm.get(key).getSourceImage() as HTMLImageElement;
+
+/** A solid platform: walkable top at the rect's top edge, the painted front face hangs a little below. */
+export function platformTexture(tm: Phaser.Textures.TextureManager, key: string, world: number, w: number, h: number, res: number) {
+  const img = srcOf(tm, platKey(world, false));
+  const dw = w + PLAT_PAD.x * 2, dh = h + PLAT_PAD.top + PLAT_PAD.bottom;
+  canvasTex(tm, key, dw, dh, res, (g) => {
+    if (h > w * 1.5) {
+      // tall wall: nine-slice keeps the slab's top and bottom edges
+      slices(g, img, dw, dh, 22, 22, 24, 18, Math.min(0.55, dw / 60));
+    } else {
+      slices(g, img, dw, dh, 24, 24, 0, 0, dh / img.height);
     }
   });
+  return { dw, dh };
 }
 
+/** A breakable block fills its rect exactly (balls bounce off it). */
 export function blockTexture(tm: Phaser.Textures.TextureManager, key: string, world: number, w: number, h: number, res: number) {
-  const b = THEMES[world].block;
-  canvasTex(tm, key, w, h, res, (g) => {
-    const gr = g.createLinearGradient(0, 0, w, h);
-    gr.addColorStop(0, b.a); gr.addColorStop(1, b.b);
-    g.fillStyle = gr; rr(g, 1, 1, w - 2, h - 2, 6); g.fill();
-    g.lineWidth = 2.5; g.strokeStyle = 'rgba(20,10,30,0.85)'; g.stroke();
-    g.fillStyle = 'rgba(255,255,255,0.3)'; rr(g, 5, 4, w - 10, 4, 2); g.fill();
-    // cracks: hint that it can be broken
-    g.strokeStyle = b.crack; g.lineWidth = 2; g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(w * 0.2, h * 0.3); g.lineTo(w * 0.45, h * 0.5); g.lineTo(w * 0.38, h * 0.75);
-    g.moveTo(w * 0.45, h * 0.5); g.lineTo(w * 0.75, h * 0.42); g.lineTo(w * 0.85, h * 0.7);
-    g.stroke();
-    g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 2;
-    g.strokeRect(6, 6, w - 12, h - 12);
-  });
-}
-
-export function ladderTexture(tm: Phaser.Textures.TextureManager, key: string, world: number, h: number, res: number) {
-  const l = THEMES[world].ladder;
-  const w = 40;
-  canvasTex(tm, key, w, h, res, (g) => {
-    g.lineCap = 'round';
-    for (let y = 12; y < h - 2; y += 20) {
-      g.strokeStyle = 'rgba(20,10,30,0.8)'; g.lineWidth = 7; g.beginPath(); g.moveTo(8, y); g.lineTo(w - 8, y); g.stroke();
-      g.strokeStyle = l.rung; g.lineWidth = 4; g.beginPath(); g.moveTo(8, y); g.lineTo(w - 8, y); g.stroke();
-    }
-    for (const x of [6, w - 6]) {
-      g.strokeStyle = 'rgba(20,10,30,0.85)'; g.lineWidth = 9; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
-      g.strokeStyle = l.rail; g.lineWidth = 5.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
-      g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x - 1.5, 0); g.lineTo(x - 1.5, h); g.stroke();
+  const img = srcOf(tm, platKey(world, true));
+  const dw = w + BLOCK_PAD.x * 2, dh = h + BLOCK_PAD.top + BLOCK_PAD.bottom;
+  canvasTex(tm, key, dw, dh, res, (g) => {
+    if (dh <= 34) slices(g, img, dw, dh, 24, 24, 0, 0, dh / img.height);
+    else {
+      // tall blocks: stacked slabs, so the cracked stone is never stretched out of shape
+      const rows = Math.max(1, Math.round(dh / 30));
+      const rh = dh / rows;
+      for (let i = 0; i < rows; i++) {
+        g.save(); g.translate(0, i * rh);
+        slices(g, img, dw, rh + (i < rows - 1 ? 1 : 0), 24, 24, 0, 0, rh / img.height);
+        g.restore();
+      }
     }
   });
+  return { dw, dh };
 }

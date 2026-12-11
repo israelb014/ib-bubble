@@ -39,4 +39,5 @@ npm run build      # בנייה לתיקיית dist
 ```
 - גרסה: השדה `version` ב-`package.json`. תג `vX.Y.Z` שנדחף ל-GitHub בונה APK, קובצי Windows ו-AppImage ומפרסם Release. כל דחיפה ל-`main` מעדכנת את GitHub Pages.
 - נתוני השלבים: `src/levels/world1.json` עד `world5.json`.
+- גרפיקה: הדמויות, הבועות, הפלטפורמות והרקעים המצוירים נמצאים ב-`public/assets/art` (עם `manifest.json`); המידות ונקודות העיגון שלהם ב-`src/game/art.ts`. צילומי בדיקה: `node scripts/art-shots.mjs <כתובת> <תיקייה>`.
 - מפתח החתימה של Android שמור רק כ-secrets ב-GitHub ובגיבוי מקומי, לא במאגר.

@@ -2,17 +2,18 @@
 import { initAudio, playMusic, sfx } from '../audio/audio';
 import { app } from '../app';
 import { icon } from '../art/icons';
-import { mascotSVG } from '../art/mascot';
 import { platform } from '../platform/platform';
-import { button, dataUrl, h, modal, show, svgEl } from './core';
+import { button, h, modal, show, svgEl } from './core';
+import { kid } from './art';
+import type { PlayerPose } from '../game/art';
 import { flow } from './flow';
 
 export function logo(small = false) {
   return h('div', { class: `logo ${small ? 'small' : ''}` }, h('span', { class: 'l1' }, 'IB'), h('span', { class: 'l2' }, 'Bubble'));
 }
 
-const mascotImg = (player: number, pose: Parameters<typeof mascotSVG>[1], style: Record<string, string>, bob = true) =>
-  h('img', { class: `mascot ${bob ? 'bob' : ''}`, src: dataUrl(mascotSVG(player, pose)), style, draggable: 'false' });
+const mascotImg = (player: number, pose: PlayerPose, style: Record<string, string>, bob = true) =>
+  kid(player, pose, style, `mascot ${bob ? 'bob' : ''}`);
 
 export function splash() {
   let started = false;
@@ -29,8 +30,8 @@ export function splash() {
   const el = h('div', { class: 'splash', onclick: go },
     h('div', { style: { position: 'absolute', left: '0', right: '0', top: '70px', display: 'flex', justifyContent: 'center' } }, logo()),
     h('div', { style: { position: 'absolute', left: '0', right: '0', top: '440px', textAlign: 'center', font: "800 34px 'Rubik'", textShadow: '0 3px 0 rgba(0,0,0,0.6)' } }, 'פוצצו את כל הבועות!'),
-    mascotImg(0, 'wave', { left: '70px', bottom: '40px', width: '300px' }),
-    mascotImg(1, 'thumbs', { right: '70px', bottom: '40px', width: '300px', animationDelay: '-1.2s' }),
+    mascotImg(0, 'win', { left: '110px', bottom: '60px', height: '250px' }),
+    mascotImg(1, 'idle', { right: '120px', bottom: '60px', height: '236px', animationDelay: '-1.2s' }),
     start,
   );
   show(el, { onBack: go });
@@ -70,8 +71,8 @@ export function mainMenu() {
   const el = h('div', null,
     topbar,
     h('div', { style: { position: 'absolute', top: '84px', left: '0', right: '0', display: 'flex', justifyContent: 'center' } }, logo(true)),
-    mascotImg(0, 'thumbs', { left: '80px', bottom: '30px', width: '290px' }),
-    mascotImg(1, 'wave', { right: '80px', bottom: '30px', width: '290px', animationDelay: '-1.1s' }),
+    mascotImg(0, 'idle', { left: '120px', bottom: '70px', height: '240px' }),
+    mascotImg(1, 'win', { right: '110px', bottom: '70px', height: '250px', animationDelay: '-1.1s' }),
     card, bottom,
   );
   void save;

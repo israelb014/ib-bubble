@@ -8,7 +8,7 @@ import { platform } from '../platform/platform';
 import { checkForUpdate, startUpdate } from '../platform/update';
 import type { Board } from '../save';
 import { cancelTransitions, closeTop, fadeVeil, h, hasModal, onDevice, show, transitions } from './core';
-import { banner, setHudVisible, hudUpdate, mountHud, pickupToast, refreshTouch, toast, touchLadder, unmountHud } from './hud';
+import { banner, setHudVisible, hudUpdate, mountHud, refreshTouch, toast, touchLadder, unmountHud } from './hud';
 import { worldMap } from './map';
 import { relayout } from './stageLayout';
 import { mainMenu, splash } from './menu';
@@ -37,7 +37,6 @@ export const flow = {
     hooks.levelComplete = (r) => { input.gameplay = false; setHudVisible(false); app.stage.fadeActors(false); levelComplete(r); };
     hooks.gameOver = (r) => { input.gameplay = false; setHudVisible(false); app.stage.fadeActors(false); gameOver(r); };
     hooks.wave = (n) => { if (n > 1) banner(`גל ${n}`, '', 900); };
-    hooks.pickup = (k, p) => pickupToast(k, p, app.stage.run?.cfg.players ?? 1);
     hooks.requestPause = () => flow.pause();
     hooks.vibrate = (ms) => vibrate(ms);
     onDevice(() => refreshTouch());
